@@ -146,7 +146,7 @@
     <string name="help">Help</string>
     <string name="more">More</string>
     <string name="about_licenses">Licenses</string>
-    <string name="about_app">Private transcription on your phone – no cloud, no internet.</string>
+    <string name="about_app">Works offline and securely – neither your voice nor the transcript leaves your phone.</string>
     <string name="try_result">Last result: %1$s</string>
     <string name="model_runs_cpu">CPU</string>
     <string name="model_runs_npu">TPU</string>

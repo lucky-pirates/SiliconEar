@@ -145,7 +145,7 @@
     <string name="help">Pomocník</string>
     <string name="more">Viac</string>
     <string name="about_licenses">Licencie</string>
-    <string name="about_app">Súkromný prepis priamo v telefóne – bez cloudu, bez internetu.</string>
+    <string name="about_app">Funguje offline a bezpečne – hlas ani prepis neopustia telefón.</string>
     <string name="try_result">Posledný výsledok: %1$s</string>
     <string name="model_runs_cpu">CPU</string>
     <string name="model_runs_npu">TPU</string>
