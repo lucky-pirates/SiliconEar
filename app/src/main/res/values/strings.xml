@@ -146,7 +146,7 @@
     <string name="help">Help</string>
     <string name="more">More</string>
     <string name="about_licenses">Licenses</string>
-    <string name="about_app">SiliconEar is open source under the BSD 3-Clause license and uses LiteRT (Apache 2.0). Transcription runs only on this phone; nothing is sent anywhere.</string>
+    <string name="about_app">SiliconEar · BSD 3-Clause · transcription stays on this phone</string>
     <string name="try_result">Last result: %1$s</string>
     <string name="model_runs_cpu">CPU</string>
     <string name="model_runs_npu">TPU</string>
@@ -192,4 +192,8 @@
     <string name="model_detects_language">detects language</string>
     <string name="model_details">Details</string>
     <string name="model_license_from">License %1$s · original model %2$s</string>
+    <string name="lang_list_title">Languages (%1$d)</string>
+    <string name="lang_list_detects">Detects the spoken language itself.</string>
+    <string name="lang_list_pivot">Translation: from %1$s into every language and from every language into %1$s.</string>
+    <string name="lang_list_into">Translation into %1$s.</string>
 </resources>

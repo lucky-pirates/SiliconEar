@@ -81,6 +81,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Opens a web page in the browser. */
+private fun openUrl(c: android.content.Context, url: String) {
+    runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
 /** Calls [onResume] when returning to the app (e.g. from the system settings). */
 @Composable
 private fun OnResume(onResume: () -> Unit) {
@@ -158,11 +163,15 @@ private fun Settings() {
 
         if (active != null) Group(stringResource(R.string.sec_tools)) { ToolRows() }
 
-        Text(
-            stringResource(R.string.about_app),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-        )
+        // footer: one line about the app, links to the source code and the author
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.about_app), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = { openUrl(c, "https://github.com/lucky-pirates/SiliconEar") }) { Text("GitHub") }
+                TextButton(onClick = { openUrl(c, "https://www.lucky-pirates.com") }) { Text("lucky-pirates.com") }
+            }
+        }
     }
 }
 
@@ -224,7 +233,7 @@ private fun LanguageRows(m: ModelManifest, rev: Int, changed: () -> Unit) {
         }
     }
     if (targets.size > 1) {
-        val pivotHelp = (m.translationPivot ?: m.translationInto.firstOrNull())?.let { stringResource(R.string.lang_pivot, Languages.name(it)) }
+        val pivotHelp = (m.translationPivot ?: m.translationInto.firstOrNull())?.let { stringResource(R.string.lang_pivot, Languages.nameInSentence(it)) }
         SettingRow(stringResource(R.string.lang_output), help = pivotHelp) {
             val labels = targets.map {
                 if (it == req.source) stringResource(R.string.lang_no_translation) else Languages.name(it)

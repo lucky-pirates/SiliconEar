@@ -145,7 +145,7 @@
     <string name="help">Pomocník</string>
     <string name="more">Viac</string>
     <string name="about_licenses">Licencie</string>
-    <string name="about_app">SiliconEar je otvorený softvér pod licenciou BSD 3-Clause a používa LiteRT (Apache 2.0). Prepis beží len v tomto telefóne, nikam sa nič neposiela.</string>
+    <string name="about_app">SiliconEar · BSD 3-Clause · prepis ostáva v telefóne</string>
     <string name="try_result">Posledný výsledok: %1$s</string>
     <string name="model_runs_cpu">CPU</string>
     <string name="model_runs_npu">TPU</string>
@@ -191,4 +191,8 @@
     <string name="model_detects_language">jazyk rozpozná sám</string>
     <string name="model_details">Podrobnosti</string>
     <string name="model_license_from">Licencia %1$s · pôvodný model %2$s</string>
+    <string name="lang_list_title">Jazyky (%1$d)</string>
+    <string name="lang_list_detects">Jazyk reči rozpozná sám.</string>
+    <string name="lang_list_pivot">Preklad: z jazyka %1$s do všetkých a zo všetkých do jazyka %1$s.</string>
+    <string name="lang_list_into">Preklad do jazyka %1$s.</string>
 </resources>

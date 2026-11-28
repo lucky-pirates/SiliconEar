@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
@@ -40,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.siliconear.model.Downloads
+import app.siliconear.model.Languages
 import app.siliconear.model.ModelManifest
 import app.siliconear.model.ModelStore
 
@@ -48,25 +55,55 @@ fun gb(bytes: Long) = if (bytes >= 1e9) "%.1f GB".format(bytes / 1e9) else "%d M
 
 /** A small label (accelerator, size, languages). */
 @Composable
-private fun Tag(text: String, strong: Boolean = false) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if (strong) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
+private fun Tag(text: String, strong: Boolean = false, onClick: (() -> Unit)? = null) {
+    val color = if (strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val content = if (strong) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val label: @Composable () -> Unit = {
         Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
     }
+    if (onClick != null) Surface(onClick = onClick, shape = MaterialTheme.shapes.small, color = color, contentColor = MaterialTheme.colorScheme.primary) { label() }
+    else Surface(shape = MaterialTheme.shapes.small, color = color, contentColor = content) { label() }
+}
+
+/** All languages of the model by name, plus whether it detects the language and what it translates. */
+@Composable
+private fun LanguagesDialog(m: ModelManifest, onDismiss: () -> Unit) {
+    val names = remember(m.id) { m.languages.keys.map { Languages.name(it) }.sortedWith(java.text.Collator.getInstance()) }
+    val notes = buildList {
+        if (m.canDetectLanguage) add(stringResource(R.string.lang_list_detects))
+        m.translationPivot?.let { add(stringResource(R.string.lang_list_pivot, Languages.nameInSentence(it))) }
+        if (m.translationInto.isNotEmpty()) add(stringResource(R.string.lang_list_into, m.translationInto.joinToString { Languages.nameInSentence(it) }))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.lang_list_title, names.size)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(m.name, style = MaterialTheme.typography.titleSmall)
+                for (n in notes) Text(n, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                for (n in names) Text(n, style = MaterialTheme.typography.bodyLarge)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+    )
 }
 
 /** Where the model runs, its size and languages as labels, then the license with attribution. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelFacts(m: ModelManifest) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    var languages by remember { mutableStateOf(false) }
+    // tags wrap to the next line on narrow screens
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Tag(stringResource(if (m.accelerator == "cpu") R.string.model_runs_cpu else R.string.model_runs_npu))
         Tag(gb(m.totalSize))
-        Tag(if (m.languageMode == ModelManifest.LanguageMode.AUTO) stringResource(R.string.model_detects_language)
-            else stringResource(R.string.model_languages, m.languages.size))
+        // tap: the full list of languages
+        Tag(stringResource(R.string.model_languages, m.languages.size) +
+            (if (m.languageMode == ModelManifest.LanguageMode.AUTO) " · " + stringResource(R.string.model_detects_language) else "") + "  ›",
+            onClick = { languages = true })
     }
+    if (languages) LanguagesDialog(m) { languages = false }
     Text(licenseLine(m), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

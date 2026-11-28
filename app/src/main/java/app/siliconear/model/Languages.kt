@@ -22,6 +22,10 @@ object Languages {
     fun name(code: String, inLocale: Locale = Locale.getDefault()): String =
         if (code == AUTO) (if (inLocale.language == "sk") "Automaticky" else "Automatic") else Locale.forLanguageTag(code).getDisplayLanguage(inLocale).replaceFirstChar { it.titlecase(inLocale) }.ifEmpty { code }
 
+    /** Language name inside a sentence: lower case except in English ("z jazyka angličtina", "from English"). */
+    fun nameInSentence(code: String, inLocale: Locale = Locale.getDefault()): String =
+        name(code, inLocale).let { n -> if (inLocale.language == "en") n else n.replaceFirstChar { it.lowercase(inLocale) } }
+
     /**
      * The language actually used: the first of [requested] (e.g. EXTRA_LANGUAGE) the model knows,
      * otherwise [fallback] if the model knows it, otherwise null (unsupported language).
