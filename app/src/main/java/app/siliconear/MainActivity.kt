@@ -130,7 +130,7 @@ private fun Settings() {
             }
             InstallProgress(install)
             DownloadProgress()
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.End) {
                 Button(onClick = { c.startActivity(Intent(c, ModelsActivity::class.java)) }) { Text(stringResource(R.string.models_add)) }
             }
             HorizontalDivider()
