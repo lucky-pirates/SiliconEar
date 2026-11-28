@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hlasová klávesnica: subtyp „voice“ nájdu klávesnice, ktoré pri ťuknutí na mikrofón prepínajú
+     na hlasový vstup (InputMethodManager.getShortcutInputMethodsAndSubtypes). Nie je pomocná
+     (isAuxiliary=false), aby bola aj v bežnom prepínači klávesníc. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="app.siliconear.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:label="@string/ime_subtype"
+        android:imeSubtypeMode="voice"
+        android:imeSubtypeLocale=""
+        android:isAuxiliary="false"
+        android:overridesImplicitlyEnabledSubtype="true" />
+</input-method>

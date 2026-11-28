@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "id": "parakeet-tdt-0.6b-v3-g5",
+  "name": "NVIDIA Parakeet TDT 0.6B v3",
+  "description": {
+    "en": "Fast transcription of 25 European languages with punctuation; recognizes the language itself. Encoder on the TPU.",
+    "sk": "Rýchly prepis 25 európskych jazykov s interpunkciou, jazyk rozpozná sám. Enkóder na TPU."
+  },
+  "version": "1.0.0",
+  "engine": "parakeet-tdt",
+  "accelerator": "npu",
+  "soc": [
+    "Tensor G5"
+  ],
+  "runtime": "litert-2.3.0",
+  "license": "CC-BY-4.0",
+  "attribution": "NVIDIA Parakeet TDT 0.6B v3 (nvidia/parakeet-tdt-0.6b-v3), CC-BY-4.0",
+  "sampleRate": 16000,
+  "maxSamples": 159840,
+  "languageMode": "auto",
+  "files": [
+    {
+      "role": "encoder",
+      "name": "encoder_bfloat16_Google_Tensor_G5.tflite",
+      "size": 1187265168,
+      "sha256": "bde352d64ce33d6850bfca5825bc6a75f4cd88e84a8757bdf1a68b091677282d"
+    },
+    {
+      "role": "decoder",
+      "name": "decoder.tflite",
+      "size": 48882268,
+      "sha256": "a0133b4bf9d3f8b1864f5c575730f661998635225340ddbb53f4c9aa3e744359"
+    },
+    {
+      "role": "joint",
+      "name": "joint.tflite",
+      "size": 21022492,
+      "sha256": "baf27fe428cb8588ed1332f0508aa96009db4130cfa19f88934dda0eb0e34f80"
+    },
+    {
+      "role": "vocab",
+      "name": "vocab.txt",
+      "size": 54085,
+      "sha256": "7e189a7b671a846e4baac9b04555952c1ae1b8143bbc556ce122b68c329cb789"
+    },
+    {
+      "role": "mel",
+      "name": "mel_filters.bin",
+      "size": 131584,
+      "sha256": "f5608e00763a20a191022fbb00a43346db5f1ec06828a97a6f4157f7d02b76c8"
+    }
+  ],
+  "languages": {
+    "bg": 0,
+    "hr": 0,
+    "cs": 0,
+    "da": 0,
+    "nl": 0,
+    "en": 0,
+    "et": 0,
+    "fi": 0,
+    "fr": 0,
+    "de": 0,
+    "el": 0,
+    "hu": 0,
+    "it": 0,
+    "lv": 0,
+    "lt": 0,
+    "mt": 0,
+    "pl": 0,
+    "pt": 0,
+    "ro": 0,
+    "ru": 0,
+    "sk": 0,
+    "sl": 0,
+    "es": 0,
+    "sv": 0,
+    "uk": 0
+  },
+  "parakeet": {
+    "blank": 8192,
+    "durations": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "layers": 2,
+    "hidden": 640,
+    "frames": 1000,
+    "encoderPositions": 125,
+    "maxSymbols": 10
+  }
+}

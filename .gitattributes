@@ -1,0 +1,10 @@
+* text=auto
+*.sh text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf
+*.ttf binary
+*.jar binary
+*.png binary
+# Súbory modelu Canary: git nesmie meniť koncovky riadkov (tokeny by dostali znak CR).
+app/src/main/assets/canary/** -text
+app/src/test/resources/canary/** -text

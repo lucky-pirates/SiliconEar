@@ -1,0 +1,18 @@
+SiliconEar
+Copyright 2026 Lucky Pirates
+
+Licensed under the BSD 3-Clause License (see LICENSE).
+
+This app uses:
+- LiteRT (Google AI Edge), Apache License 2.0.
+- Jetpack Compose and AndroidX libraries, Apache License 2.0.
+
+Speech recognition models are not part of this repository. They are downloaded by the app from
+https://huggingface.co/lucky-pirates/SiliconEar (converted models published under Apache 2.0).
+They are derived from the following originals, whose attribution and license terms apply:
+- NVIDIA Canary 1B v2 (nvidia/canary-1b-v2), CC-BY-4.0.
+- NVIDIA Parakeet TDT 0.6B v3 (nvidia/parakeet-tdt-0.6b-v3), CC-BY-4.0.
+- OpenAI Whisper (openai/whisper-base), MIT.
+
+The voice activity detection and audio splitting (SpeechGate, PieceSplitter) come from the
+author's Hermesoid project.

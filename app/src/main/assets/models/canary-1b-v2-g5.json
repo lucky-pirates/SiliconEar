@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "canary-1b-v2-g5",
+  "name": "NVIDIA Canary 1B v2",
+  "description": {
+    "en": "Transcription of 25 European languages with punctuation, translation to and from English. Runs fully on the TPU.",
+    "sk": "Prepis 25 európskych jazykov s interpunkciou, preklad do a z angličtiny. Celý na TPU."
+  },
+  "version": "1.0.0",
+  "engine": "canary-v2",
+  "soc": ["Tensor G5"],
+  "runtime": "litert-2.3.0",
+  "license": "CC-BY-4.0",
+  "attribution": "NVIDIA Canary 1B v2 (nvidia/canary-1b-v2), licencia CC-BY-4.0",
+  "sampleRate": 16000,
+  "maxSamples": 159840,
+  "files": [
+    { "role": "encoder", "name": "encoder.tflite", "size": 1580071760, "sha256": "d00c7a068af0441f5620f012aab5ed5bb133e8c60427424e393c30384b340a22" },
+    { "role": "cross", "name": "cross.tflite", "size": 34118240, "sha256": "415ad5d398f5f7fadab13981536c1543a919da559e28753c5b494e2aa93bdda4" },
+    { "role": "step", "name": "step.tflite", "size": 325148960, "sha256": "edb4c7341f06d437dc3ae8ca7f5fdf5f04ac6e26af4cf3966e316dbd2d7223b0" },
+    { "role": "prefill", "name": "prefill.tflite", "size": 339917184, "sha256": "56eb36eef3753997af1ceafb6fe97f6fa8deaa1f93b02967f27cf44288682a6f" },
+    { "role": "vocab", "name": "vocab.txt", "size": 112692, "sha256": "ae67be32d7ea76b13ab57b8cbb34630713dc68178ab1415ac18775330b517d60" },
+    { "role": "mel", "name": "mel_filters.bin", "size": 131584, "sha256": "f5608e00763a20a191022fbb00a43346db5f1ec06828a97a6f4157f7d02b76c8" }
+  ],
+  "languages": {
+    "bg": 46, "hr": 58, "cs": 59, "da": 60, "nl": 62, "en": 64, "et": 66, "fi": 70, "fr": 71,
+    "de": 78, "el": 79, "hu": 89, "it": 99, "lv": 117, "lt": 120, "mt": 127, "pl": 150, "pt": 151,
+    "ro": 154, "ru": 157, "sk": 167, "sl": 168, "es": 171, "sv": 175, "uk": 192
+  },
+  "translation": { "pivot": "en" },
+  "canary": {
+    "prompt": ["startofcontext", "startoftranscript", "emo", "source", "target", "pnc", "itn", "timestamp", "diarize"],
+    "tokens": {
+      "startofcontext": 7, "startoftranscript": 4, "emo": 16,
+      "pnc": 5, "nopnc": 6, "itn": 8, "noitn": 9,
+      "timestamp": 10, "notimestamp": 11, "diarize": 12, "nodiarize": 13
+    },
+    "eos": 3,
+    "maxTokens": 128,
+    "frames": 1000,
+    "encoderPositions": 125
+  }
+}

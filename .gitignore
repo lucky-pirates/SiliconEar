@@ -1,0 +1,20 @@
+# Gradle a Android Studio
+.gradle/
+build/
+/app/build/
+.idea/
+*.iml
+.kotlin/
+
+# Lokálne nastavenia
+local.properties
+*.keystore
+*.jks
+
+# Modely a hotové buildy (veľké, nie v gite)
+*.tflite
+/release/
+
+# Systémové
+.DS_Store
+Thumbs.db

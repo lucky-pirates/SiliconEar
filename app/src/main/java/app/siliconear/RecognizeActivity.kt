@@ -1,0 +1,298 @@
+package app.siliconear
+
+import androidx.compose.ui.res.stringResource
+import android.Manifest
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.siliconear.model.Languages
+import app.siliconear.model.ModelStore
+import app.siliconear.speech.Extras
+import app.siliconear.speech.Recognition
+import app.siliconear.speech.RequestResolver
+import app.siliconear.speech.SiliconEarRecognitionService
+import app.siliconear.ui.MicButton
+import app.siliconear.ui.rememberSilenceCountdown
+
+/**
+ * Okno na diktovanie pre appky, ktoré volajú `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`
+ * (tlačidlo mikrofónu). Panel dole nad volajúcou appkou: počúva, ukazuje priebežný text a vráti
+ * výsledok cez setResult alebo EXTRA_RESULTS_PENDINGINTENT. Prepis robí vlastná služba, extras
+ * volajúcej appky (jazyk, [Extras]) idú do nej bez zmeny.
+ */
+class RecognizeActivity : ComponentActivity() {
+
+    private enum class Phase { Starting, Listening, Transcribing, Failed }
+
+    private var phase by mutableStateOf(Phase.Starting)
+    private var text by mutableStateOf("")
+    private var message by mutableStateOf("")
+    private var level by mutableFloatStateOf(0f)
+    /** Reč už začala; od [lastSpeechAt] (elapsedRealtime) je ticho – odpočet do konca počúvania. */
+    private var heard by mutableStateOf(false)
+    private var lastSpeechAt by mutableLongStateOf(0L)
+    /** Rovnaká dĺžka ticha, akú použije služba (appka, inak nastavenie). */
+    private val silenceMs by lazy {
+        intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, Prefs.silenceMs(this)).coerceIn(300L, 30_000L)
+    }
+    /** Kód pre setResult, ak používateľ okno zavrie po chybe. */
+    private var failResult = Activity.RESULT_CANCELED
+    private var finished = false
+
+    private lateinit var recognizer: SpeechRecognizer
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) listen() else fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_no_mic_permission))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this, ComponentName(this, SiliconEarRecognitionService::class.java))
+        recognizer.setRecognitionListener(listener)
+        onBackPressedDispatcher.addCallback(this) { dismiss() }
+        val prompt = intent.getStringExtra(RecognizerIntent.EXTRA_PROMPT)
+        val languages = describeLanguages()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Sheet(prompt, languages)
+            }
+        }
+        if (savedInstanceState == null) start()
+    }
+
+    private fun start() {
+        if (ModelStore.activeManifest(this) == null) {
+            fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_no_model))
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        listen()
+    }
+
+    /** Jazyk reči a výstupu, ako ich služba použije (na zobrazenie). */
+    private fun describeLanguages(): String {
+        val m = ModelStore.activeManifest(this) ?: return ""
+        val r = RequestResolver.resolve(
+            m, intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE), intent.getStringExtra(Extras.TARGET_LANGUAGE), null,
+            RequestResolver.Defaults(Prefs.sourceLanguage(this), Prefs.targetLanguage(this), true),
+        )
+        return when (r) {
+            is RequestResolver.Result.Ok -> Languages.name(r.request.source) +
+                if (r.request.target != r.request.source) " → ${Languages.name(r.request.target)}" else ""
+            is RequestResolver.Result.Unsupported -> ""
+        }
+    }
+
+    private fun listen() {
+        text = ""; message = ""; level = 0f; heard = false; phase = Phase.Starting
+        // Extras volajúcej appky bez zmeny (jazyk, preklad, ticho), plus priebežné výsledky pre panel.
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        intent.extras?.let { request.putExtras(it) }
+        request.removeExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT)
+        request.removeExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT_BUNDLE)
+        request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        recognizer.startListening(request)
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) { phase = Phase.Listening }
+        override fun onBeginningOfSpeech() { heard = true; lastSpeechAt = SystemClock.elapsedRealtime() }
+        override fun onRmsChanged(rmsdB: Float) {
+            level = ((rmsdB + 2) / 12).coerceIn(0f, 1f)
+            if (rmsdB > Recognition.SPEECH_RMS_DB) lastSpeechAt = SystemClock.elapsedRealtime()
+        }
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() { phase = Phase.Transcribing; level = 0f }
+        override fun onPartialResults(partialResults: Bundle?) {
+            partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { text = it }
+        }
+        override fun onResults(results: Bundle?) {
+            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            if (list.isEmpty() || list.first().isBlank()) fail(RecognizerIntent.RESULT_NO_MATCH, getString(R.string.err_nothing_recognized))
+            else deliver(ArrayList(list), results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES))
+        }
+        override fun onError(error: Int) {
+            level = 0f
+            when (error) {
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> fail(RecognizerIntent.RESULT_NO_MATCH, getString(R.string.err_nothing_heard))
+                SpeechRecognizer.ERROR_NO_MATCH -> fail(RecognizerIntent.RESULT_NO_MATCH, getString(R.string.err_nothing_recognized))
+                SpeechRecognizer.ERROR_AUDIO -> fail(RecognizerIntent.RESULT_AUDIO_ERROR, getString(R.string.err_mic))
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_mic_permission))
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_language))
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_model_missing))
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_busy))
+                else -> fail(RecognizerIntent.RESULT_SERVER_ERROR, getString(R.string.err_failed_code, error))
+            }
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private fun fail(result: Int, why: String) {
+        failResult = result
+        message = why
+        phase = Phase.Failed
+    }
+
+    /** Výsledok volajúcej appke: do PendingIntent, ak ho poslala, inak cez setResult. */
+    private fun deliver(results: ArrayList<String>, confidence: FloatArray?) {
+        if (finished) return
+        finished = true
+        val data = Intent()
+            .putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, results)
+            .putExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES, confidence ?: FloatArray(results.size) { 1f })
+        val pending = intent.getParcelableExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT, PendingIntent::class.java)
+        if (pending != null) {
+            intent.getBundleExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT_BUNDLE)?.let { data.putExtras(it) }
+            runCatching { pending.send(this, Activity.RESULT_OK, data) }
+            setResult(Activity.RESULT_OK)
+        } else {
+            setResult(Activity.RESULT_OK, data)
+        }
+        finish()
+    }
+
+    private fun dismiss() {
+        if (finished) return
+        finished = true
+        recognizer.cancel()
+        setResult(if (phase == Phase.Failed) failResult else Activity.RESULT_CANCELED)
+        finish()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Okno zmizlo (domov, iná appka): diktovanie sa ruší, mikrofón nemá bežať bez panela.
+        if (!isChangingConfigurations && !finished) dismiss()
+    }
+
+    override fun onDestroy() {
+        recognizer.destroy()
+        super.onDestroy()
+    }
+
+    @Composable
+    private fun Sheet(prompt: String?, languages: String) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismiss() },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            ) {
+                Column(
+                    Modifier.navigationBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        prompt ?: when (phase) {
+                            Phase.Starting -> stringResource(R.string.dlg_preparing)
+                            Phase.Listening -> stringResource(R.string.dlg_speak)
+                            Phase.Transcribing -> stringResource(R.string.dlg_transcribing)
+                            Phase.Failed -> stringResource(R.string.dlg_dictation)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (languages.isNotEmpty()) Text(languages, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    MicButton(active = phase == Phase.Listening, level = level,
+                        countdown = rememberSilenceCountdown(phase == Phase.Listening, heard, lastSpeechAt, silenceMs), onClick = {
+                        when (phase) {
+                            Phase.Listening -> recognizer.stopListening()
+                            Phase.Failed -> listen()
+                            else -> {}
+                        }
+                    })
+                    Text(
+                        when {
+                            phase == Phase.Failed -> message
+                            text.isNotEmpty() -> text
+                            phase == Phase.Listening -> stringResource(R.string.dlg_tap_when_done)
+                            else -> ""
+                        },
+                        style = if (phase == Phase.Failed || text.isEmpty()) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                        color = if (phase == Phase.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.action_cancel)) }
+                        when (phase) {
+                            Phase.Failed -> Button(onClick = { listen() }) { Text(stringResource(R.string.action_retry)) }
+                            Phase.Listening -> Button(onClick = { recognizer.stopListening() }) { Text(stringResource(R.string.action_done)) }
+                            else -> Spacer(Modifier.size(1.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
