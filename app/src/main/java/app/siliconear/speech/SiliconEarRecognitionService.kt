@@ -18,13 +18,13 @@ import app.siliconear.model.Languages
 import app.siliconear.model.ModelStore
 
 /**
- * Prepis reči pre ostatné appky cez `SpeechRecognizer`. Appky sa pripájajú explicitne:
+ * Speech recognition for other apps through `SpeechRecognizer`. Apps connect explicitly:
  * `SpeechRecognizer.createSpeechRecognizer(ctx, ComponentName("com.luckypirates.siliconear",
  * "app.siliconear.speech.SiliconEarRecognitionService"))`.
  *
- * Zvuk: z rúry od appky (EXTRA_AUDIO_SOURCE), inak vlastným mikrofónom podľa nastavení.
- * Jazyk: EXTRA_LANGUAGE a [Extras], inak nastavenia (pozri [RequestResolver]).
- * Naraz jedna požiadavka (TPU je jedno), ďalšia dostane ERROR_RECOGNIZER_BUSY.
+ * Audio: from the app's pipe (EXTRA_AUDIO_SOURCE), otherwise from the microphone chosen in settings.
+ * Language: EXTRA_LANGUAGE and [Extras], otherwise the settings (see [RequestResolver]).
+ * One request at a time (there is one TPU); another one gets ERROR_RECOGNIZER_BUSY.
  */
 class SiliconEarRecognitionService : RecognitionService() {
 
@@ -38,7 +38,7 @@ class SiliconEarRecognitionService : RecognitionService() {
         if (currentCallback != null) { callback.safe { error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY) }; return }
         val model = ModelStore.active(this, intent.getStringExtra(Extras.MODEL))
         if (model == null) {
-            log("prepis: žiadny použiteľný model")
+            log("recognition: no usable model")
             callback.safe { error(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) }
             return
         }
@@ -46,19 +46,19 @@ class SiliconEarRecognitionService : RecognitionService() {
         val punctuation = if (intent.hasExtra(Extras.PUNCTUATION)) intent.getBooleanExtra(Extras.PUNCTUATION, true) else null
         val request = when (val r = RequestResolver.resolve(model.manifest, intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE),
             intent.getStringExtra(Extras.TARGET_LANGUAGE), punctuation, defaults)) {
-            is RequestResolver.Result.Unsupported -> { log("prepis: ${r.message}"); callback.safe { error(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) }; return }
+            is RequestResolver.Result.Unsupported -> { log("recognition: ${r.message}"); callback.safe { error(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) }; return }
             is RequestResolver.Result.Ok -> r.request
         }
         val options = Recognition.Options(
             fixer = Prefs.fixer(this),
             partialResults = intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false),
-            // Dĺžka ticha: appka, ak ju pošle, inak nastavenie SiliconEar.
+            // Silence length: from the app if it sends one, otherwise SiliconEar's setting.
             silenceMs = intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, Prefs.silenceMs(this)).coerceIn(300L, 30_000L),
             minLengthMs = intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0L),
         )
         val stream = intent.getParcelableExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor::class.java)
         val listener = Events(callback, Languages.tag(request.target))
-        log("prepis: ${model.manifest.id} ${request.source}→${request.target}" + if (stream != null) ", zvuk od appky" else "")
+        log("recognition: ${model.manifest.id} ${request.source}→${request.target}" + if (stream != null) ", audio from the app" else "")
 
         if (stream != null) {
             val input = runCatching {
@@ -68,24 +68,24 @@ class SiliconEarRecognitionService : RecognitionService() {
                     intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1),
                     intent.getIntExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, AudioInput.RATE),
                 )
-            }.getOrElse { log("prepis: ${it.message}"); runCatching { stream.close() }; callback.safe { error(SpeechRecognizer.ERROR_CLIENT) }; return }
+            }.getOrElse { log("recognition: ${it.message}"); runCatching { stream.close() }; callback.safe { error(SpeechRecognizer.ERROR_CLIENT) }; return }
             begin(Recognition(model, request, input, options.copy(endpointing = false), listener), callback)
             return
         }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            log("prepis: SiliconEar nemá povolený mikrofón (povoliť v appke)")
+            log("recognition: SiliconEar has no microphone permission (allow it in the app)")
             callback.safe { error(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) }
             return
         }
-        // Mikrofón nahráva v mene volajúcej appky (indikátor súkromia a účtovanie povolení ukážu ju).
+        // The microphone records on behalf of the calling app (privacy indicator and permission accounting show it).
         val recordContext = createContext(ContextParams.Builder().setNextAttributionSource(callback.callingAttributionSource).build())
         val choice = Microphones.choose(this)
         bluetooth = choice.bluetooth
-        // Rezervovať hneď, kým sa zapína Bluetooth (ďalšia požiadavka medzitým = BUSY).
+        // Reserve right away while Bluetooth is switching on (another request meanwhile = BUSY).
         currentCallback = callback
         Microphones.prepare(this, choice, ::log) { ready ->
-            if (currentCallback !== callback) return@prepare // medzitým zrušené
+            if (currentCallback !== callback) return@prepare // cancelled in the meantime
             begin(Recognition(model, request, AudioInput.Mic(recordContext, ready), options, listener), callback)
         }
     }
@@ -116,7 +116,7 @@ class SiliconEarRecognitionService : RecognitionService() {
         super.onDestroy()
     }
 
-    /** Ktoré jazyky sú v telefóne (nainštalovaný model) a ktoré by sa dali doinštalovať. */
+    /** Which languages are on the phone (installed model) and which could be installed. */
     override fun onCheckRecognitionSupport(recognizerIntent: Intent, supportCallback: SupportCallback) {
         val installed = ModelStore.activeManifest(this)?.languages?.keys.orEmpty()
         val available = ModelStore.catalog(this).filter { ModelStore.deviceSupports(it) }.flatMap { it.languages.keys }.toSet() - installed
@@ -128,13 +128,13 @@ class SiliconEarRecognitionService : RecognitionService() {
         )
     }
 
-    /** Appka žiada stiahnuť model: zatiaľ otvorí správcu modelov (import), sťahovanie príde neskôr. */
+    /** An app asks to download a model: opens the model manager in SiliconEar. */
     override fun onTriggerModelDownload(recognizerIntent: Intent) {
         runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { log("správcu modelov sa nepodarilo otvoriť: ${it.message}") }
+            .onFailure { log("can't open the model manager: ${it.message}") }
     }
 
-    /** Udalosti relácie → volajúca appka. Po výsledku alebo chybe sa relácia uvoľní. */
+    /** Session events → calling app. After a result or an error the session is released. */
     private inner class Events(private val cb: Callback, private val languageTag: String) : Recognition.Listener {
         override fun onReady() = cb.safe { readyForSpeech(Bundle()) }
         override fun onBeginningOfSpeech() = cb.safe { beginningOfSpeech() }
@@ -149,7 +149,7 @@ class SiliconEarRecognitionService : RecognitionService() {
             if (currentCallback === cb) finish()
         }
         override fun onError(code: Int, message: String) {
-            log("prepis: chyba $code ($message)")
+            log("recognition: error $code ($message)")
             cb.safe { error(code) }
             if (currentCallback === cb) finish()
         }
@@ -161,8 +161,8 @@ class SiliconEarRecognitionService : RecognitionService() {
         }
     }
 
-    /** Appka mohla medzitým zaniknúť (RemoteException) – to nie je chyba služby. */
+    /** The app may have died meanwhile (RemoteException) – that's not an error of the service. */
     private inline fun Callback.safe(block: Callback.() -> Unit) {
-        runCatching { block() }.onFailure { log("volajúca appka neodpovedá: ${it.message}") }
+        runCatching { block() }.onFailure { log("calling app not responding: ${it.message}") }
     }
 }

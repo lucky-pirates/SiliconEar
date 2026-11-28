@@ -1,27 +1,27 @@
 package app.siliconear.speech
 
 /**
- * Vlastné extras SiliconEar v Intente pre `SpeechRecognizer.startListening` alebo
- * `ACTION_RECOGNIZE_SPEECH`, nad rámec štandardných z `RecognizerIntent`.
+ * SiliconEar's own Intent extras for `SpeechRecognizer.startListening` or
+ * `ACTION_RECOGNIZE_SPEECH`, beyond the standard ones in `RecognizerIntent`.
  *
- * Jazyk reči je štandardný `RecognizerIntent.EXTRA_LANGUAGE` (BCP-47, napr. „sk-SK“);
- * bez neho platí jazyk z nastavení SiliconEar.
+ * The spoken language is the standard `RecognizerIntent.EXTRA_LANGUAGE` (BCP-47, e.g. "sk-SK");
+ * without it, the language from SiliconEar's settings applies.
  */
 object Extras {
     private const val P = "app.siliconear.extra."
 
     /**
-     * Jazyk výstupu (BCP-47). Iný ako jazyk reči = preklad, ak ho model vie (Canary: z angličtiny
-     * do všetkých jazykov a zo všetkých do angličtiny). Bez neho: rovnaký ako jazyk reči.
+     * Output language (BCP-47). Different from the spoken language = translation, if the model supports it
+     * (Canary: from English into all languages and from all into English). Without it: same as spoken.
      */
     const val TARGET_LANGUAGE = P + "TARGET_LANGUAGE"
 
-    /** Boolean: interpunkcia a veľké písmená (predvolene podľa nastavení, tie predvolene áno). */
+    /** Boolean: punctuation and capitals (default from the settings, which default to on). */
     const val PUNCTUATION = P + "PUNCTUATION"
 
-    /** String: id modelu, ak ich je nainštalovaných viac (bez neho aktívny model z nastavení). */
+    /** String: model id when several are installed (without it, the active model from the settings). */
     const val MODEL = P + "MODEL"
 
-    /** V Bundle výsledkov: jazyk, v ktorom je text (BCP-47). */
+    /** In the results Bundle: the language the text is in (BCP-47). */
     const val RESULT_LANGUAGE = P + "RESULT_LANGUAGE"
 }

@@ -2,16 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Sieť len na sťahovanie modelov (index a súbory z Hugging Face); prepis beží v telefóne. -->
+    <!-- Network only for downloading models (index and files from Hugging Face); transcription runs on the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Mikrofón Bluetooth (telefonický režim SCO). -->
+    <!-- Bluetooth microphone (SCO call mode). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
-    <!-- Vlastné „vyskúšať“ v appke sa pripája na vlastnú službu cez SpeechRecognizer. -->
+    <!-- The in-app "try it" connects to the app's own service through SpeechRecognizer. -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -33,7 +33,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Okno na diktovanie pre appky s tlačidlom mikrofónu (RecognizerIntent.ACTION_RECOGNIZE_SPEECH). -->
+        <!-- Dictation dialog for apps with a microphone button (RecognizerIntent.ACTION_RECOGNIZE_SPEECH). -->
         <activity
             android:name=".RecognizeActivity"
             android:exported="true"
@@ -45,7 +45,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Prepis zvukového súboru: zdieľanie hlasovky/nahrávky do SiliconEar alebo „Otvoriť v“. -->
+        <!-- Audio file transcription: share a voice message/recording to SiliconEar or "Open with". -->
         <activity
             android:name=".TranscribeActivity"
             android:exported="true"
@@ -66,7 +66,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Hlasová klávesnica (prepínač klávesníc alebo mikrofón v klávesnici, ktorá prepína na hlasový vstup). -->
+        <!-- Voice keyboard (keyboard switcher, or the mic key of a keyboard that switches to voice input). -->
         <service
             android:name=".ime.VoiceImeService"
             android:exported="true"
@@ -84,13 +84,13 @@
             android:name=".FixesActivity"
             android:exported="false" />
 
-        <!-- Sťahovanie modelu (služba v popredí s notifikáciou). -->
+        <!-- Model download (foreground service with a notification). -->
         <service
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- Prepis pre ostatné appky (SpeechRecognizer s ComponentName tejto služby). -->
+        <!-- Speech recognition for other apps (SpeechRecognizer with this service's ComponentName). -->
         <service
             android:name=".speech.SiliconEarRecognitionService"
             android:exported="true"

@@ -34,12 +34,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.siliconear.R
 
-/** Odpočet ticha sa ukáže až po tomto tichu, aby neblikal pri medzerách medzi slovami. */
+/** The silence countdown appears only after this much silence, so it doesn't flicker between words. */
 private const val SHOW_AFTER_MS = 400L
 
 /**
- * Koľko ticha ešte ostáva do konca počúvania (1 → 0), alebo null, kým sa hovorí alebo nepočúva.
- * [lastSpeechAt] je elapsedRealtime posledného úseku reči (onRms nad [app.siliconear.speech.Recognition.SPEECH_RMS_DB]).
+ * How much silence is left until listening ends (1 → 0), or null while speaking or not listening.
+ * [lastSpeechAt] is the elapsedRealtime of the last speech frame (onRms above [app.siliconear.speech.Recognition.SPEECH_RMS_DB]).
  */
 @Composable
 fun rememberSilenceCountdown(listening: Boolean, heard: Boolean, lastSpeechAt: Long, silenceMs: Long): Float? {
@@ -54,13 +54,13 @@ fun rememberSilenceCountdown(listening: Boolean, heard: Boolean, lastSpeechAt: L
 }
 
 /**
- * Tlačidlo mikrofónu: pulzuje podľa hlasitosti [level] (0..1), počas ticha okolo neho beží
- * odpočet [countdown] (oblúk sa uberá do konca počúvania; null = nezobrazovať).
+ * Microphone button: pulses with the level [level] (0..1); during silence a countdown [countdown] runs
+ * around it (the arc shrinks until listening ends; null = hidden).
  */
 @Composable
 fun MicButton(active: Boolean, level: Float, countdown: Float?, onClick: () -> Unit, size: Dp = 112.dp) {
     val pulse by animateFloatAsState(if (active) 1f + level * 0.45f else 1f, spring(stiffness = 400f), label = "pulz")
-    val ring by animateFloatAsState(if (countdown != null) 1f else 0f, tween(180), label = "odpočet")
+    val ring by animateFloatAsState(if (countdown != null) 1f else 0f, tween(180), label = "countdown")
     val arcColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     val unit = size / 112f
@@ -96,8 +96,8 @@ fun MicButton(active: Boolean, level: Float, countdown: Float?, onClick: () -> U
 }
 
 /**
- * Výber jazyka reči a výstupu (preklad) ako dva riadky čipov. Ponúka len to, čo model vie
- * (Canary: preklad z angličtiny do všetkých a zo všetkých do angličtiny).
+ * Choice of the spoken and output language (translation) as two rows of chips. Offers only what the model
+ * can do (Canary: translation from English into all languages and from all into English).
  */
 @Composable
 fun LanguageChips(

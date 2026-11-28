@@ -12,8 +12,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Zdroj zvuku pre prepis: 16 kHz mono PCM16 po 100 ms úsekoch, na vlastnom vlákne.
- * [Mic] nahráva mikrofónom, [Stream] číta zvuk, ktorý poslala volajúca appka (EXTRA_AUDIO_SOURCE).
+ * Audio source for transcription: 16 kHz mono PCM16 in 100 ms frames, on its own thread.
+ * [Mic] records from the microphone, [Stream] reads audio sent by the calling app (EXTRA_AUDIO_SOURCE).
  */
 abstract class AudioInput {
     companion object {
@@ -22,9 +22,9 @@ abstract class AudioInput {
     }
 
     interface Sink {
-        /** Ďalší úsek zvuku (vlákno zdroja). Vráti false = zdroj má skončiť. */
+        /** Next audio frame (source thread). Returning false = the source should stop. */
         fun onFrame(pcm: ShortArray): Boolean
-        /** Zdroj skončil; [error] = kód SpeechRecognizer.ERROR_*, null = koniec zvuku alebo [stop]. */
+        /** The source ended; [error] = SpeechRecognizer.ERROR_* code, null = end of audio or [stop]. */
         fun onEnd(error: Int?, message: String?)
     }
 
@@ -44,9 +44,9 @@ abstract class AudioInput {
 
     protected abstract fun loop(sink: Sink)
 
-    /** Mikrofón. [context] nesie AttributionSource volajúcej appky (indikátor mikrofónu ukáže ju). */
+    /** Microphone. [context] carries the calling app's AttributionSource (the mic indicator shows that app). */
     class Mic(private val context: Context, private val choice: Microphones.Choice) : AudioInput() {
-        @SuppressLint("MissingPermission") // povolenie overí služba pred štartom
+        @SuppressLint("MissingPermission") // the service checks the permission before starting
         override fun loop(sink: Sink) {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val source = if (choice.bluetooth) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION
@@ -57,7 +57,7 @@ abstract class AudioInput {
                 .setBufferSizeInBytes(maxOf(min, FRAME * 2 * 4))
                 .build()
             try {
-                check(record.state == AudioRecord.STATE_INITIALIZED) { "mikrofón sa nedá otvoriť" }
+                check(record.state == AudioRecord.STATE_INITIALIZED) { "microphone can't be opened" }
                 choice.device?.let { record.setPreferredDevice(it) }
                 record.startRecording()
                 val frame = ShortArray(FRAME)
@@ -65,7 +65,7 @@ abstract class AudioInput {
                     var read = 0
                     while (read < FRAME && running) {
                         val n = record.read(frame, read, FRAME - read)
-                        if (n < 0) error("čítanie z mikrofónu zlyhalo ($n)")
+                        if (n < 0) error("reading from the microphone failed ($n)")
                         if (n == 0) break
                         read += n
                     }
@@ -80,8 +80,8 @@ abstract class AudioInput {
     }
 
     /**
-     * Zvuk od volajúcej appky cez rúru, až do jej zatvorenia. PCM16 alebo float, ľubovoľný počet
-     * kanálov a vzorkovacia frekvencia; prevedie sa na 16 kHz mono.
+     * Audio from the calling app through a pipe, until it is closed. PCM16 or float, any channel count
+     * and sample rate; converted to 16 kHz mono.
      */
     class Stream(
         private val pfd: ParcelFileDescriptor,
@@ -90,8 +90,8 @@ abstract class AudioInput {
         private val rate: Int,
     ) : AudioInput() {
         init {
-            require(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT) { "nepodporované kódovanie zvuku $encoding" }
-            require(channels in 1..8 && rate in 8_000..192_000) { "nepodporovaný formát zvuku ($channels kanálov, $rate Hz)" }
+            require(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT) { "unsupported audio encoding $encoding" }
+            require(channels in 1..8 && rate in 8_000..192_000) { "unsupported audio format ($channels channels, $rate Hz)" }
         }
 
         override fun loop(sink: Sink) {
@@ -125,13 +125,13 @@ abstract class AudioInput {
             if (outSize > 0 && running) sink.onFrame(out.copyOf(outSize))
         }
 
-        /** Prečíta aspoň jeden celý rámec (alebo nič na konci rúry). */
+        /** Reads at least one whole frame (or nothing at the end of the pipe). */
         private fun readSome(input: InputStream, buf: ByteArray, frameBytes: Int): Int {
             var n = input.read(buf)
             if (n <= 0) return -1
             while (n % frameBytes != 0) {
                 val m = input.read(buf, n, frameBytes - n % frameBytes)
-                if (m <= 0) throw EOFException("rúra skončila uprostred vzorky")
+                if (m <= 0) throw EOFException("pipe ended in the middle of a sample")
                 n += m
             }
             return n
@@ -139,17 +139,17 @@ abstract class AudioInput {
     }
 }
 
-/** Lineárne prevzorkovanie po častiach (stačí na reč pre prepis). Bez závislosti na Androide. */
+/** Linear resampling in chunks (good enough for speech recognition). No Android dependency. */
 class Resampler(private val from: Int, private val to: Int) {
     private val step = from.toDouble() / to
-    /** Pozícia ďalšieho výstupu; index 0 = posledná vzorka predošlej časti ([prev]), 1.. = nová časť. */
+    /** Position of the next output; index 0 = last sample of the previous chunk ([prev]), 1.. = the new chunk. */
     private var t = 0.0
     private var prev = Float.NaN
 
     fun process(input: FloatArray, count: Int, emit: (Float) -> Unit) {
         if (count <= 0) return
         if (from == to) { for (i in 0 until count) emit(input[i]); return }
-        if (prev.isNaN()) { prev = input[0]; t = 1.0 } // prvý výstup = prvá vzorka
+        if (prev.isNaN()) { prev = input[0]; t = 1.0 } // first output = first sample
         fun y(k: Int) = if (k == 0) prev else input[k - 1]
         while (t < count) {
             val k = t.toInt()

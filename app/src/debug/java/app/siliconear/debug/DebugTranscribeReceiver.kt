@@ -17,11 +17,12 @@ import app.siliconear.speech.SiliconEarRecognitionService
 import java.io.File
 
 /**
- * Len v debug builde: pošle surový zvuk zo súboru službe cez rúru (EXTRA_AUDIO_SOURCE), ako cudzia
- * appka, a výsledok vypíše do logcatu (značka SiliconEarDebug). Funguje aj pri zamknutom telefóne.
+ * Debug build only: sends raw audio from a file to the service through a pipe (EXTRA_AUDIO_SOURCE), like
+ * another app would, and logs the result (tag SiliconEarDebug). The phone must be unlocked with the app
+ * in the foreground (Android refuses microphone-type data delivery to background callers).
  *
- * Súbor patrí do `Android/data/<balík>/files/debug/` (priečinok vytvorí prvé volanie; adb do
- * priečinkov, ktoré vytvoril shell, appka nevidí):
+ * The file goes to `Android/data/<package>/files/debug/` (the first call creates the folder; the app
+ * can't see folders created by adb shell):
  *
  *     adb shell am broadcast -n com.luckypirates.siliconear/app.siliconear.debug.DebugTranscribeReceiver \
  *         --es file rec_48k_stereo.raw --ei rate 48000 --ei channels 2 --es lang sk-SK [--es target en] [--es model id]
@@ -33,7 +34,7 @@ class DebugTranscribeReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val dir = app.getExternalFilesDir("debug")!!
         val file = File(dir, intent.getStringExtra("file") ?: "")
-        if (!file.isFile) { log("chýba súbor ${file.absolutePath}; obsah: ${dir.list()?.toList()}"); return }
+        if (!file.isFile) { log("missing file ${file.absolutePath}; contents: ${dir.list()?.toList()}"); return }
         val pending = goAsync()
         val rate = intent.getIntExtra("rate", 16_000)
         val channels = intent.getIntExtra("channels", 1)
@@ -42,19 +43,19 @@ class DebugTranscribeReceiver : BroadcastReceiver() {
         val t0 = SystemClock.elapsedRealtime()
         fun done() { recognizer.destroy(); runCatching { pipe[0].close() }; pending.finish() }
         recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = log("pripravené po ${SystemClock.elapsedRealtime() - t0} ms")
-            override fun onBeginningOfSpeech() = log("začiatok reči")
+            override fun onReadyForSpeech(params: Bundle?) = log("ready after ${SystemClock.elapsedRealtime() - t0} ms")
+            override fun onBeginningOfSpeech() = log("beginning of speech")
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() = log("koniec reči po ${SystemClock.elapsedRealtime() - t0} ms")
+            override fun onEndOfSpeech() = log("end of speech after ${SystemClock.elapsedRealtime() - t0} ms")
             override fun onPartialResults(partialResults: Bundle?) =
-                log("čiastočne: ${partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)}")
+                log("partial: ${partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)}")
             override fun onResults(results: Bundle?) {
-                log("VÝSLEDOK po ${SystemClock.elapsedRealtime() - t0} ms [${results?.getString(Extras.RESULT_LANGUAGE)}]: " +
+                log("RESULT after ${SystemClock.elapsedRealtime() - t0} ms [${results?.getString(Extras.RESULT_LANGUAGE)}]: " +
                     "${results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)}")
                 done()
             }
-            override fun onError(error: Int) { log("CHYBA $error po ${SystemClock.elapsedRealtime() - t0} ms"); done() }
+            override fun onError(error: Int) { log("ERROR $error after ${SystemClock.elapsedRealtime() - t0} ms"); done() }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -67,10 +68,10 @@ class DebugTranscribeReceiver : BroadcastReceiver() {
         intent.getStringExtra("target")?.let { request.putExtra(Extras.TARGET_LANGUAGE, it) }
         intent.getStringExtra("model")?.let { request.putExtra(Extras.MODEL, it) }
         recognizer.startListening(request)
-        log("posielam ${file.name} (${file.length()} B, $rate Hz, $channels kanály)")
+        log("sending ${file.name} (${file.length()} B, $rate Hz, $channels channels)")
         Thread {
             runCatching { ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out -> file.inputStream().use { it.copyTo(out) } } }
-                .onFailure { log("zápis do rúry zlyhal: ${it.message}") }
+                .onFailure { log("writing to the pipe failed: ${it.message}") }
         }.start()
     }
 }

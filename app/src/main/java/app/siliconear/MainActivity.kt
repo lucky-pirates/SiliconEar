@@ -69,7 +69,7 @@ import app.siliconear.model.ModelRepo
 import app.siliconear.model.ModelStore
 import app.siliconear.speech.Microphones
 
-/** Nastavenia: telefón, modely, jazyk, vstup, klávesnica, nástroje. Dlhšie vysvetlenia sú pod ⓘ. */
+/** Settings: phone, models, language, input, keyboard, tools. Longer explanations are behind ⓘ. */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
 
 private fun gb(bytes: Long) = if (bytes >= 1e9) "%.1f GB".format(bytes / 1e9) else "%d MB".format(bytes / 1_000_000)
 
-/** Zavolá [onResume] po návrate do appky (napr. zo systémových nastavení). */
+/** Calls [onResume] when returning to the app (e.g. from the system settings). */
 @Composable
 private fun OnResume(onResume: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -176,7 +176,7 @@ private fun Settings() {
     }
 }
 
-/** Skupina nastavení: nadpis (s ⓘ, ak má vysvetlenie) a riadky. */
+/** A settings group: a title (with ⓘ if it has an explanation) and rows. */
 @Composable
 private fun Group(title: String, help: String? = null, content: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
@@ -190,7 +190,7 @@ private fun Group(title: String, help: String? = null, content: @Composable () -
     }
 }
 
-/** Riadok nastavenia: názov vľavo (s ⓘ), ovládací prvok vpravo. */
+/** A settings row: label on the left (with ⓘ), control on the right. */
 @Composable
 private fun SettingRow(label: String, help: String? = null, subtitle: String? = null, trailing: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +368,7 @@ private fun InputRows() {
     var granted by remember { mutableStateOf(c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var devices by remember { mutableStateOf(0) }
-    // Zoznam mikrofónov sa obnoví, keď sa pripojí alebo odpojí zariadenie.
+    // The microphone list refreshes when a device is connected or disconnected.
     DisposableEffect(Unit) {
         val am = c.getSystemService(AudioManager::class.java)
         val cb = object : AudioDeviceCallback() {
@@ -432,7 +432,7 @@ private fun FixRows(rev: Int) {
 private fun ToolRows() {
     val c = LocalContext.current
     var last by remember { mutableStateOf<String?>(null) }
-    // Skúška celej cesty ako z cudzej appky: okno na diktovanie cez službu, výsledok sa ukáže tu.
+    // Tests the whole path like another app would: the dictation dialog through the service, the result is shown here.
     val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) last = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
     }
@@ -449,7 +449,7 @@ private fun ToolRows() {
     }
 }
 
-/** Kompaktný výber: aktuálna hodnota s ▾, po ťuknutí zoznam. */
+/** Compact picker: the current value with ▾, a list on tap. */
 @Composable
 private fun Picker(current: String, options: List<String>, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ByteLevelTest {
-    /** Opačný smer (bytes_to_unicode), len na test. */
+    /** The opposite direction (bytes_to_unicode), only for the test. */
     private fun encode(text: String): String {
         val bs = ((33..126) + (161..172) + (174..255)).toMutableList()
         val cs = bs.toMutableList()
@@ -22,7 +22,7 @@ class ByteLevelTest {
     @Test
     fun slovakDiacriticsSplitAcrossTokens() {
         val enc = encode(" Pýtam sa ťa.")
-        // rozsekané po jednom znaku tokenu: bajty „ť“ skončia v rôznych tokenoch
+        // split into one token character each: the bytes of "ť" end up in different tokens
         assertEquals(" Pýtam sa ťa.", ByteLevel.decode(enc.map { it.toString() }))
     }
 }

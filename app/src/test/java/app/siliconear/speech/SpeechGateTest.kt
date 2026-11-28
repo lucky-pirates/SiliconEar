@@ -14,7 +14,7 @@ class SpeechGateTest {
     private val random = Random(7)
     private var t = 0
 
-    /** 100 ms zvuku: dunenie [rumble] (60 Hz), šum [hiss] a „hlas“ [voice] (tón 700 Hz). */
+    /** 100 ms of audio: rumble [rumble] (60 Hz), hiss [hiss] and a "voice" [voice] (a 700 Hz tone). */
     private fun chunk(rumble: Double, hiss: Double, voice: Double) = ShortArray(frame) {
         val s = t++.toDouble() / rate
         val v = rumble * sin(2 * PI * 60 * s) + hiss * (random.nextDouble() * 2 - 1) + voice * sin(2 * PI * 700 * s)
@@ -24,21 +24,21 @@ class SpeechGateTest {
     @Test
     fun normalVoiceInCarRumbleStaysSpeechAfterLoudStart() {
         val g = SpeechGate(rate)
-        // 2 s auta: silné dunenie, trocha šumu. Nesmie sa to počítať ako reč ani na začiatku.
+        // 2 s of car: strong rumble, a little hiss. Must not count as speech, not even at the start.
         repeat(20) { g.frame(chunk(8000.0, 250.0, 0.0)) }
         assertFalse(g.heard)
-        // Hlasný začiatok…
+        // A loud start…
         repeat(5) { g.frame(chunk(8000.0, 250.0, 3000.0)) }
         assertTrue(g.heard)
-        // …potom 8 s normálnym hlasom (slabším než dunenie), s krátkymi medzerami medzi slovami.
+        // …then 8 s of normal voice (weaker than the rumble), with short gaps between words.
         var spoken = 0; var counted = 0
         repeat(80) { i ->
             val word = i % 5 != 4
             val f = g.frame(chunk(8000.0, 250.0, if (word) 900.0 else 0.0))
             if (word) { spoken++; if (f.speech) counted++ }
         }
-        assertTrue("reč rozpoznaná v $counted z $spoken úsekov", counted >= spoken * 0.95)
-        // Ticho (len auto) už rečou nie je.
+        assertTrue("speech detected in $counted of $spoken frames", counted >= spoken * 0.95)
+        // Silence (just the car) is no longer speech.
         repeat(10) { g.frame(chunk(8000.0, 250.0, 0.0)) }
         assertFalse(g.frame(chunk(8000.0, 250.0, 0.0)).speech)
     }
@@ -62,7 +62,7 @@ class SpeechGateTest {
 
     @Test
     fun speechRightFromTheStartIsHeard() {
-        // Hovorí sa hneď od otvorenia panelu (v aute), medzery medzi slovami prezradia hluk.
+        // Speaking right from opening the panel (in a car); the gaps between words reveal the noise.
         val g = SpeechGate(rate)
         repeat(30) { i -> g.frame(chunk(8000.0, 250.0, if (i % 5 != 4) 1500.0 else 0.0)) }
         assertTrue(g.heard)

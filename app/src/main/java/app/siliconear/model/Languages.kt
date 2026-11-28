@@ -2,29 +2,29 @@ package app.siliconear.model
 
 import java.util.Locale
 
-/** Jazyky: preklad značiek BCP-47 od volajúcich appiek (`sk-SK`, `cs`, `en_US`) na kódy modelu a názvy. */
+/** Languages: BCP-47 tags from calling apps (`sk-SK`, `cs`, `en_US`) to model codes and display names. */
 object Languages {
-    /** Jazyk reči rozpozná model sám. */
+    /** The model detects the spoken language itself. */
     const val AUTO = "auto"
 
-    /** Kód jazyka ISO 639-1 zo značky BCP-47 alebo starého tvaru s podčiarkovníkom; null = prázdne. */
+    /** ISO 639-1 language code from a BCP-47 tag or the old underscore form; null = empty. */
     fun code(tag: String?): String? {
         val t = tag?.trim()?.replace('_', '-')?.takeIf { it.isNotEmpty() } ?: return null
         val lang = Locale.forLanguageTag(t).language.ifEmpty { t.substringBefore('-').lowercase() }
-        // Locale niektoré kódy prekladá na staré tvary (he → iw, id → in).
+        // Locale maps some codes to old forms (he → iw, id → in).
         return when (lang) { "iw" -> "he"; "in" -> "id"; "ji" -> "yi"; else -> lang }
     }
 
-    /** Značka BCP-47 pre jazyk modelu (s krajinou, ako ju appky zvyčajne čakajú: sk → sk-SK). */
+    /** BCP-47 tag for a model language (with a region, as apps usually expect: sk → sk-SK). */
     fun tag(code: String): String = REGION[code]?.let { "$code-$it" } ?: code
 
-    /** Názov jazyka v jazyku [inLocale], s veľkým začiatočným písmenom. */
+    /** Language name in [inLocale], capitalised. */
     fun name(code: String, inLocale: Locale = Locale.getDefault()): String =
         if (code == AUTO) (if (inLocale.language == "sk") "Automaticky" else "Automatic") else Locale.forLanguageTag(code).getDisplayLanguage(inLocale).replaceFirstChar { it.titlecase(inLocale) }.ifEmpty { code }
 
     /**
-     * Jazyk, ktorý sa naozaj použije: prvý z [requested] (napr. EXTRA_LANGUAGE), ktorý model pozná,
-     * inak [fallback], ak ho model pozná, inak null (jazyk nepodporovaný).
+     * The language actually used: the first of [requested] (e.g. EXTRA_LANGUAGE) the model knows,
+     * otherwise [fallback] if the model knows it, otherwise null (unsupported language).
      */
     fun resolve(requested: List<String?>, fallback: String?, model: ModelManifest): String? {
         for (r in requested) {

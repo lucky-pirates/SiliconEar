@@ -1,12 +1,12 @@
 package app.siliconear.ime
 
 /**
- * Úprava prepisu pred vložením do textového poľa podľa textu pred kurzorom. Bez závislosti na Androide.
+ * Adjusts a transcript before inserting it into a text field, based on the text before the cursor. No Android dependency.
  *
- * - Medzera pred textom, ak pred kurzorom nie je medzera, nový riadok alebo začiatok poľa
- *   (a nie je to otváracia zátvorka či úvodzovka).
- * - Diktovanie do stredu vety: model začína veľkým písmenom, ale ak pred kurzorom nie je koniec
- *   vety (. ! ? …) ani začiatok poľa, prvé písmeno sa zmenší – okrem skratiek („NATO“) a „I“.
+ * - A space before the text unless the cursor follows a space, a new line or the start of the field
+ *   (or an opening bracket or quote).
+ * - Dictating mid-sentence: the model starts with a capital letter, but if the cursor doesn't follow the end
+ *   of a sentence (. ! ? …) or the start of the field, the first letter is lowered – except acronyms ("NATO") and "I".
  */
 object DictationText {
     private val SENTENCE_END = setOf('.', '!', '?', '…')
@@ -19,7 +19,7 @@ object DictationText {
         val last = b.lastOrNull()
         val space = if (last == null || last.isWhitespace() || last in NO_SPACE_AFTER) "" else " "
         val prev = b.trimEnd().lastOrNull()
-        // nový riadok (aj s medzerami za ním) = začiatok vety
+        // a new line (even followed by spaces) = start of a sentence
         val newLine = '\n' in b.takeLastWhile { it.isWhitespace() }
         val midSentence = prev != null && prev !in SENTENCE_END && !newLine
         return space + if (midSentence) lowerFirst(t) else t
@@ -29,7 +29,7 @@ object DictationText {
         val first = t.first()
         if (!first.isUpperCase()) return t
         val second = t.getOrNull(1)
-        // skratka (NATO, EÚ) alebo samostatné „I“ v angličtine – nechať
+        // an acronym (NATO, EÚ) or a standalone English "I" – leave it
         if (second != null && second.isUpperCase()) return t
         if (first == 'I' && (second == null || !second.isLetter())) return t
         return first.lowercaseChar() + t.substring(1)

@@ -15,10 +15,10 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Whisper na CPU (LiteRT, XNNPACK), modely z `tools/models/whisper/export_whisper.py`:
- * enkóder (surový zvuk 30 s → skryté stavy, log-mel je súčasťou modelu) → krížová pozornosť →
- * kroky dekodéra s pevnou cache. Jazyk zadaný, alebo rozpoznaný z prvého kroku; preklad len do
- * angličtiny (úloha „translate“).
+ * Whisper on the CPU (LiteRT, XNNPACK), models from `tools/models/whisper/export_whisper.py`:
+ * encoder (raw 30 s audio → hidden states, log-mel is part of the model) → cross-attention →
+ * decoder steps with a fixed cache. The language is given or detected from the first step; translation
+ * only into English (the "translate" task).
  */
 class WhisperModel(
     context: Context,
@@ -28,7 +28,7 @@ class WhisperModel(
 
     companion object {
         const val ENGINE = "whisper"
-        /** Whisper beží na CPU vo vlastnom vlákne (TPU modely majú svoje). */
+        /** Whisper runs on the CPU on its own thread (TPU models have theirs). */
         private val cpu = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-cpu") }
         private fun note(m: String) = android.util.Log.i("SiliconEar", m)
     }
@@ -51,12 +51,12 @@ class WhisperModel(
     private var vocab: List<String> = emptyList()
 
     private class Loaded(val enc: CompiledModel, val cross: CompiledModel, val step: CompiledModel) {
-        val ei: List<TensorBuffer> = enc.createInputBuffers()      // zvuk [1, 480000]
-        val eo: List<TensorBuffer> = enc.createOutputBuffers()     // skryté stavy
+        val ei: List<TensorBuffer> = enc.createInputBuffers()      // audio [1, 480000]
+        val eo: List<TensorBuffer> = enc.createOutputBuffers()     // hidden states
         val co: List<TensorBuffer> = cross.createOutputBuffers()
-        val si: List<TensorBuffer> = step.createInputBuffers()     // token, pozícia, cache, cross
-        val so: List<TensorBuffer> = step.createOutputBuffers()    // ďalší token, jazyk, cache (poradie sa overí)
-        // Cache je jediný výstup typu float (čítanie ako int zlyhá); ostatné dva sú tokeny.
+        val si: List<TensorBuffer> = step.createInputBuffers()     // token, position, cache, cross
+        val so: List<TensorBuffer> = step.createOutputBuffers()    // next token, language, cache (order is checked)
+        // The cache is the only float output (reading it as int fails); the other two are tokens.
         var cache = so.indexOfFirst { runCatching { it.readInt() }.isFailure }.takeIf { it >= 0 } ?: 2
         var next = (0..2).first { it != cache }
         var lang = (0..2).last { it != cache }
@@ -71,7 +71,7 @@ class WhisperModel(
     private fun path(role: String) = File(dir, manifest.file(role).name)
 
     override fun preload(): Future<*> =
-        cpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: načítanie zlyhalo: ${it.message}") } }
+        cpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: loading failed: ${it.message}") } }
 
     override fun transcribe(pcm: ShortArray, request: SpeechModel.Request): Future<String> =
         cpu.submit<String> { run(pcm, request) }
@@ -94,14 +94,14 @@ class WhisperModel(
         }
         val l = Loaded(model("encoder"), model("cross"), model("step"))
         loaded = l
-        note("${manifest.id}: načítaný (CPU) za ${SystemClock.elapsedRealtime() - t0} ms")
+        note("${manifest.id}: loaded (CPU) in ${SystemClock.elapsedRealtime() - t0} ms")
         scheduleUnload()
         return l
     }
 
     private fun scheduleUnload() {
         unload?.cancel(false)
-        unload = cpu.schedule({ note("${manifest.id}: uvoľnený po nečinnosti"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
+        unload = cpu.schedule({ note("${manifest.id}: released after inactivity"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
     }
 
     private fun closeLoaded() {
@@ -110,7 +110,7 @@ class WhisperModel(
         loaded = null
     }
 
-    /** Jeden krok dekodéra; cache sa prehadzuje medzi vstupným a výstupným bufferom. */
+    /** One decoder step; the cache alternates between the input and output buffer. */
     private inner class Decoder(val l: Loaded) {
         var cacheIn: TensorBuffer = l.si[2]
         var cacheOut: TensorBuffer = l.so[l.cache]
@@ -126,7 +126,7 @@ class WhisperModel(
     }
 
     private fun run(pcm: ShortArray, request: SpeechModel.Request): String {
-        require(pcm.size <= manifest.maxSamples) { "úsek je dlhší ako model dovolí" }
+        require(pcm.size <= manifest.maxSamples) { "piece is longer than the model allows" }
         if (pcm.isEmpty()) return ""
         val l = ensureLoaded()
         val t0 = SystemClock.elapsedRealtime()
@@ -137,7 +137,7 @@ class WhisperModel(
         l.cross.run(listOf(l.eo[0]), listOf(l.si[3]))
         val t1 = SystemClock.elapsedRealtime()
 
-        // prázdna cache (vstupný buffer); výstupný sa celý prepíše
+        // empty cache (input buffer); the output buffer is overwritten completely
         if (l.zeros == null) l.zeros = FloatArray(cacheSize())
         l.si[2].writeFloat(l.zeros!!)
         val dec = Decoder(l)
@@ -156,17 +156,17 @@ class WhisperModel(
         }
         val text = ByteLevel.decode(out.map { vocab.getOrElse(it) { "" } }).replace(Regex("\\s+"), " ").trim()
         note("${manifest.id}: ${"%.1f".format(pcm.size / manifest.sampleRate.toFloat())} s ${langCodes[lang]}→${request.target} " +
-            "za ${SystemClock.elapsedRealtime() - t0} ms (enkóder ${t1 - t0} ms, ${out.size} tokenov)")
+            "in ${SystemClock.elapsedRealtime() - t0} ms (encoder ${t1 - t0} ms, ${out.size} tokens)")
         scheduleUnload()
         return text
     }
 
-    /** Veľkosť cache: vrstvy × 2 × hlavy × tokeny × rozmer hlavy (z manifestu). */
+    /** Cache size: layers × 2 × heads × tokens × head size (from the manifest). */
     private fun cacheSize(): Int = cfg.getInt("layers") * 2 * cfg.getInt("heads") * maxTok * cfg.getInt("headDim")
 
     /**
-     * Poradie výstupov kroku z podpisu modelu nie je zaručené: pri prvom kroku sa určí, ktorý výstup
-     * je jazyk (token z rozsahu jazykov) a ktorý ďalší token. Vracia rozpoznaný jazyk.
+     * The order of the step outputs in the model signature is not guaranteed: the first step tells which
+     * output is the language (a token from the language range) and which the next token. Returns the detected language.
      */
     private fun identifyOutputs(l: Loaded, first: Pair<Int, Int>): Int {
         val a = first.first

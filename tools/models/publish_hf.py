@@ -1,11 +1,11 @@
-"""Nahratie modelov SiliconEar na Hugging Face Hub (repozitár typu model).
+"""Uploads SiliconEar models to the Hugging Face Hub (a model repository).
 
-Každý priečinok musí obsahovať model.json a všetky súbory, ktoré uvádza (veľkosť a sha256 sa
-overia pred nahratím). Model sa nahrá do <id>/, index.json v koreni repozitára sa doplní alebo
-aktualizuje a README.md (popis repozitára) sa vygeneruje s licenciami a atribúciami modelov.
+Each folder must contain model.json and all files it lists (size and SHA-256 are verified
+before uploading). The model is uploaded to <id>/, index.json at the repository root is added to or
+updated, and README.md (the repository card) is generated with the models' licenses and attribution.
 
-Prihlásenie (raz):   hf auth login          (token s právom zápisu)
-Použitie:            python publish_hf.py <priečinok> [<priečinok> ...] [--repo lucky-pirates/SiliconEar] [--dry-run]
+Login (once):   hf auth login          (a token with write access)
+Usage:          python publish_hf.py <folder> [<folder> ...] [--repo lucky-pirates/SiliconEar] [--dry-run]
 """
 import argparse
 import hashlib
@@ -39,12 +39,12 @@ for folder in a.folders:
     for f in m["files"]:
         path = os.path.join(folder, f["name"])
         if not os.path.isfile(path):
-            sys.exit(f"{m['id']}: chýba {f['name']}")
+            sys.exit(f"{m['id']}: missing {f['name']}")
         if os.path.getsize(path) != f["size"]:
-            sys.exit(f"{m['id']}: {f['name']} má {os.path.getsize(path)} B, manifest {f['size']} B")
+            sys.exit(f"{m['id']}: {f['name']} is {os.path.getsize(path)} B, manifest says {f['size']} B")
         if sha256(path) != f["sha256"]:
-            sys.exit(f"{m['id']}: {f['name']} – kontrolný súčet nesedí s manifestom")
-    print(f"overené: {m['id']} ({sum(f['size'] for f in m['files']) / 1e9:.2f} GB, {len(m['files'])} súborov)")
+            sys.exit(f"{m['id']}: {f['name']} – checksum doesn't match the manifest")
+    print(f"verified: {m['id']} ({sum(f['size'] for f in m['files']) / 1e9:.2f} GB, {len(m['files'])} files)")
     manifests.append((folder, m))
 
 if a.dry_run:
@@ -52,7 +52,7 @@ if a.dry_run:
 
 api.create_repo(a.repo, repo_type="model", exist_ok=True)
 
-# súčasný index (ak existuje)
+# the current index (if any)
 try:
     index = json.load(open(hf_hub_download(a.repo, "index.json", repo_type="model", force_download=True), encoding="utf-8"))
 except (EntryNotFoundError, RepositoryNotFoundError):
@@ -60,7 +60,7 @@ except (EntryNotFoundError, RepositoryNotFoundError):
 
 for folder, m in manifests:
     allow = [f["name"] for f in m["files"]] + ["model.json"]
-    print(f"nahrávam {m['id']} …")
+    print(f"uploading {m['id']} …")
     api.upload_folder(folder_path=folder, path_in_repo=m["id"], repo_id=a.repo, repo_type="model",
                       allow_patterns=allow, commit_message=f"{m['id']} {m['version']}")
     index["models"] = [x for x in index["models"] if x["id"] != m["id"]] + [m]
@@ -87,4 +87,4 @@ with tempfile.TemporaryDirectory() as d:
     json.dump(index, open(os.path.join(d, "index.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     open(os.path.join(d, "README.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
     api.upload_folder(folder_path=d, repo_id=a.repo, repo_type="model", commit_message="index")
-print("hotovo:", ", ".join(m["id"] for m in index["models"]))
+print("done:", ", ".join(m["id"] for m in index["models"]))

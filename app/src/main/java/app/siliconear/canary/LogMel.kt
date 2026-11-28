@@ -7,12 +7,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Log-mel príznaky pre Canary, rovnako ako ParakeetFeatureExtractor v Transformers:
- * preemfáza 0,97 → STFT (n_fft 512, okno Hann 400 neperiodické v strede, hop 160, center, nuly) →
- * |X|² → 128 mel filtrov (slaney) → log(x + 2⁻²⁴) → normalizácia každého pásma cez platné rámce.
+ * Log-mel features for Canary and Parakeet, the same as ParakeetFeatureExtractor in Transformers:
+ * pre-emphasis 0.97 → STFT (n_fft 512, non-periodic Hann window 400 centred, hop 160, center, zero padding) →
+ * |X|² → 128 mel filters (slaney) → log(x + 2⁻²⁴) → per-band normalisation over the valid frames.
  *
- * [melFilters] je matica [128 × 257] po riadkoch (z assets/canary/mel_filters.bin).
- * Bez závislosti na Androide.
+ * [melFilters] is a [128 × 257] row-major matrix (the model's mel_filters.bin).
+ * No Android dependency.
  */
 class LogMel(private val melFilters: FloatArray) {
 
@@ -27,13 +27,13 @@ class LogMel(private val melFilters: FloatArray) {
         private const val LOG_GUARD = 5.9604645e-8f // 2^-24
         private const val EPSILON = 1e-5f
 
-        /** Počet rámcov pre [samples] vzoriek (center STFT). */
+        /** Number of frames for [samples] samples (center STFT). */
         fun frames(samples: Int) = samples / HOP + 1
 
-        /** Platné rámce (normalizácia a maska), posledný rámec je výplň. */
+        /** Valid frames (normalisation and mask); the last frame is padding. */
         fun validFrames(samples: Int) = samples / HOP
 
-        /** Platné pozície výstupu enkódera po 8× podvzorkovaní (3 konvolúcie, krok 2, jadro 3, výplň 1). */
+        /** Valid encoder output positions after 8× subsampling (3 convolutions, stride 2, kernel 3, padding 1). */
         fun encoderPositions(validFrames: Int): Int {
             var n = validFrames
             repeat(3) { n = (n - 1) / 2 + 1 }
@@ -42,10 +42,10 @@ class LogMel(private val melFilters: FloatArray) {
     }
 
     init {
-        require(melFilters.size == MELS * BINS) { "mel filtre: ${melFilters.size} hodnôt, čakám ${MELS * BINS}" }
+        require(melFilters.size == MELS * BINS) { "mel filters: ${melFilters.size} values, expected ${MELS * BINS}" }
     }
 
-    /** Okno Hann (neperiodické) dĺžky 400 v strede 512-bodového rámca. */
+    /** Non-periodic Hann window of length 400 centred in a 512-point frame. */
     private val window = FloatArray(N_FFT).also { w ->
         val left = (N_FFT - WIN) / 2
         for (n in 0 until WIN) w[left + n] = (0.5 - 0.5 * cos(2 * PI * n / (WIN - 1))).toFloat()
@@ -58,16 +58,16 @@ class LogMel(private val melFilters: FloatArray) {
     }
 
     /**
-     * Príznaky [frames × 128] po riadkoch do [out] (ak je väčší, zvyšok ostane nulový).
-     * Vracia počet platných rámcov. [pcm] je 16 kHz mono PCM16.
+     * Features [frames × 128] row-major into [out] (if it is larger, the rest stays zero).
+     * Returns the number of valid frames. [pcm] is 16 kHz mono PCM16.
      */
     fun compute(pcm: ShortArray, out: FloatArray = FloatArray(frames(pcm.size) * MELS)): Int {
         val n = pcm.size
         val total = frames(n)
         val valid = validFrames(n)
-        require(out.size >= total * MELS) { "výstup je malý" }
+        require(out.size >= total * MELS) { "output is too small" }
         out.fill(0f)
-        // preemfáza, zvuk v rozsahu [-1, 1)
+        // pre-emphasis, audio in the range [-1, 1)
         val x = FloatArray(n)
         for (i in 0 until n) {
             val s = pcm[i] / 32768f
@@ -95,7 +95,7 @@ class LogMel(private val melFilters: FloatArray) {
                 out[row + m] = ln(s + LOG_GUARD)
             }
         }
-        // normalizácia každého pásma cez platné rámce (smerodajná odchýlka s n-1), výplň = 0
+        // normalise each band over the valid frames (standard deviation with n-1), padding = 0
         for (m in 0 until MELS) {
             var mean = 0.0
             for (t in 0 until valid) mean += out[t * MELS + m]
@@ -110,7 +110,7 @@ class LogMel(private val melFilters: FloatArray) {
         return valid
     }
 
-    /** Radix-2 FFT na mieste, vstup už v poradí obrátených bitov. */
+    /** In-place radix-2 FFT, input already in bit-reversed order. */
     private fun fft(re: DoubleArray, im: DoubleArray) {
         var size = 2
         while (size <= N_FFT) {

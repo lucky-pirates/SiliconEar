@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Inštalácia modelu na pozadí (kopírovanie a kontrola GB dát trvá desiatky sekúnd), naraz len jedna.
- * Stav sleduje obrazovka appky. Beží vo vlákne procesu appky – kým je appka otvorená, dobehne.
+ * Model installation in the background (copying and checking gigabytes takes tens of seconds), one at a time.
+ * The app's screen observes the state. Runs on a thread in the app process – it finishes while the app is open.
  */
 object Installer {
     sealed interface State {
@@ -18,7 +18,7 @@ object Installer {
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
-    /** Mení sa po každej zmene nainštalovaných modelov (obrazovka si ich načíta znova). */
+    /** Changes after every change of installed models (the screen reloads them). */
     val revision = MutableStateFlow(0)
     @Volatile private var cancel = false
 
@@ -28,7 +28,7 @@ object Installer {
 
     fun dismiss() { if (!busy) _state.value = State.Idle }
 
-    /** Inštalácia z [src] (napr. priečinok vybraný používateľom). */
+    /** Installation from [src] (e.g. a folder picked by the user). */
     @Synchronized
     fun install(c: Context, src: ModelStore.Source) {
         if (busy) return
@@ -52,11 +52,11 @@ object Installer {
         }, "siliconear-install").start()
     }
 
-    /** Inštalácia modelov nahraných cez adb pri štarte appky. */
+    /** Installs models pushed over adb when the app starts. */
     fun runStartup(c: Context, block: () -> Unit) {
         _state.value = State.Running(c.getString(R.string.inst_checking), 0, 0, "")
         Thread({
-            runCatching(block).onFailure { android.util.Log.w("SiliconEar", "inštalácia modelov zlyhala", it) }
+            runCatching(block).onFailure { android.util.Log.w("SiliconEar", "model installation failed", it) }
             _state.value = State.Idle
             revision.value++
         }, "siliconear-install").start()

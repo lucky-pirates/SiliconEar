@@ -20,10 +20,10 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Parakeet TDT (Token-and-Duration Transducer), modely z `tools/models/parakeet/export_parakeet.py`:
- * enkóder na TPU (log-mel ako Canary, 10 s okno s maskou), predikčná sieť (LSTM) a joint na CPU.
- * Greedy TDT: pre každý snímok joint určí token a dĺžku; blank posúva aspoň o 1 snímok, vydaný
- * token posunie dekodér a pozícia sa posunie o predpovedanú dĺžku. Jazyk rozpozná model sám.
+ * Parakeet TDT (Token-and-Duration Transducer), models from `tools/models/parakeet/export_parakeet.py`:
+ * encoder on the TPU (log-mel like Canary, 10 s window with a mask), prediction network (LSTM) and joint on the CPU.
+ * Greedy TDT: for each frame the joint picks a token and a duration; blank advances at least one frame, an emitted
+ * token advances the decoder and the position moves by the predicted duration. The model detects the language itself.
  */
 class ParakeetModel(
     context: Context,
@@ -55,12 +55,12 @@ class ParakeetModel(
     private var vocab: List<String> = emptyList()
 
     private class Loaded(val env: Environment, val enc: CompiledModel, val dec: CompiledModel, val joint: CompiledModel) {
-        val ei: List<TensorBuffer> = enc.createInputBuffers()     // príznaky, maska
-        val eo: List<TensorBuffer> = enc.createOutputBuffers()    // projekcia enkódera [125, 640]
-        val di: List<TensorBuffer> = dec.createInputBuffers()     // token [1,1], stav [2, L, 1, H]
-        val dout: List<TensorBuffer> = dec.createOutputBuffers()  // [H + 2·L·H]: výstup siete, potom nový stav
-        val ji: List<TensorBuffer> = joint.createInputBuffers()   // snímok enkódera, výstup dekodéra
-        val jo: List<TensorBuffer> = joint.createOutputBuffers()  // [token, index dĺžky]
+        val ei: List<TensorBuffer> = enc.createInputBuffers()     // features, mask
+        val eo: List<TensorBuffer> = enc.createOutputBuffers()    // encoder projection [125, 640]
+        val di: List<TensorBuffer> = dec.createInputBuffers()     // token [1,1], state [2, L, 1, H]
+        val dout: List<TensorBuffer> = dec.createOutputBuffers()  // [H + 2·L·H]: network output, then the new state
+        val ji: List<TensorBuffer> = joint.createInputBuffers()   // encoder frame, decoder output
+        val jo: List<TensorBuffer> = joint.createOutputBuffers()  // [token, duration index]
 
         fun close() {
             (ei + eo + di + dout + ji + jo).forEach { runCatching { it.close() } }
@@ -72,7 +72,7 @@ class ParakeetModel(
     private fun path(role: String) = File(dir, manifest.file(role).name)
 
     override fun preload(): Future<*> =
-        tpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: načítanie zlyhalo: ${it.message}") } }
+        tpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: loading failed: ${it.message}") } }
 
     override fun transcribe(pcm: ShortArray, request: SpeechModel.Request): Future<String> =
         tpu.submit<String> { run(pcm) }
@@ -100,14 +100,14 @@ class ParakeetModel(
             throw t
         }
         loaded = l
-        note("${manifest.id}: modely načítané za ${SystemClock.elapsedRealtime() - t0} ms")
+        note("${manifest.id}: models loaded in ${SystemClock.elapsedRealtime() - t0} ms")
         scheduleUnload()
         return l
     }
 
     private fun scheduleUnload() {
         unload?.cancel(false)
-        unload = tpu.schedule({ note("${manifest.id}: modely uvoľnené po nečinnosti"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
+        unload = tpu.schedule({ note("${manifest.id}: models released after inactivity"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
     }
 
     private fun closeLoaded() {
@@ -116,7 +116,7 @@ class ParakeetModel(
         loaded = null
     }
 
-    /** Krok predikčnej siete: vráti výstup siete [H] a nový stav [2·L·H]. */
+    /** Prediction network step: returns the network output [H] and the new state [2·L·H]. */
     private fun decoderStep(l: Loaded, token: Int, state: FloatArray): Pair<FloatArray, FloatArray> {
         l.di[0].writeInt(intArrayOf(token))
         l.di[1].writeFloat(state)
@@ -126,7 +126,7 @@ class ParakeetModel(
     }
 
     private fun run(pcm: ShortArray): String {
-        require(pcm.size <= manifest.maxSamples) { "úsek je dlhší ako model dovolí" }
+        require(pcm.size <= manifest.maxSamples) { "piece is longer than the model allows" }
         if (pcm.isEmpty()) return ""
         val l = ensureLoaded()
         val t0 = SystemClock.elapsedRealtime()
@@ -167,7 +167,7 @@ class ParakeetModel(
         }
         val text = out.joinToString("") { vocab.getOrElse(it) { "" } }.replace('▁', ' ').replace(Regex("\\s+"), " ").trim()
         note("${manifest.id}: ${"%.1f".format(pcm.size / manifest.sampleRate.toFloat())} s " +
-            "za ${SystemClock.elapsedRealtime() - t0} ms (enkóder ${t1 - t0} ms, ${out.size} tokenov)")
+            "in ${SystemClock.elapsedRealtime() - t0} ms (encoder ${t1 - t0} ms, ${out.size} tokens)")
         scheduleUnload()
         return text
     }

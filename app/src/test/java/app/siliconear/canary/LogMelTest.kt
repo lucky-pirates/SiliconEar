@@ -20,7 +20,7 @@ class LogMelTest {
 
     @Test
     fun matchesParakeetFeatureExtractor() {
-        // Očakávané hodnoty z Transformers (make_assets.py): 2,37 s tónov a šumu.
+        // Expected values from Transformers (ParakeetFeatureExtractor): 2.37 s of tones and noise.
         val pcm = bytes("logmel_pcm16.bin").asShortBuffer().let { b -> ShortArray(b.remaining()).also { b.get(it) } }
         val expected = floats("logmel_expected.bin")
         val mel = LogMel(floats("mel_filters.bin"))
@@ -30,7 +30,7 @@ class LogMelTest {
         assertEquals(expected.size, out.size)
         var maxDiff = 0f
         for (i in out.indices) maxDiff = maxOf(maxDiff, abs(out[i] - expected[i]))
-        assertTrue("najväčší rozdiel $maxDiff", maxDiff < 1e-3f)
+        assertTrue("largest difference $maxDiff", maxDiff < 1e-3f)
     }
 
     @Test

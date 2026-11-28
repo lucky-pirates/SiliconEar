@@ -77,15 +77,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Hlasová klávesnica: namiesto klávesov panel s mikrofónom. Po otvorení hneď počúva, priebežný
- * prepis ukazuje v poli ako rozpísaný (podčiarknutý) text a po dohovorení ho vloží. Potom sa
- * podľa nastavenia vráti na predošlú klávesnicu.
+ * Voice keyboard: a panel with a microphone instead of keys. It starts listening when opened, shows the
+ * partial transcript in the field as composing (underlined) text and commits it when you stop. Then,
+ * depending on the setting, it switches back to the previous keyboard.
  *
- * Dostane sa k nej prepínačom klávesníc, alebo tlačidlom mikrofónu v klávesniciach, ktoré
- * prepínajú na hlasovú klávesnicu (subtyp „voice“, napr. klávesnice odvodené od AOSP).
+ * Reached through the keyboard switcher, or through the microphone key of keyboards that switch to
+ * a voice input method (subtype "voice", e.g. AOSP-based keyboards).
  *
- * Prepis beží priamo v procese (model, mikrofón, [Recognition]), nie cez RecognitionService:
- * nahráva samotná klávesnica, ktorá je počas písania na obrazovke.
+ * Transcription runs in-process (model, microphone, [Recognition]), not through RecognitionService:
+ * the keyboard itself records while it is on screen.
  */
 class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -103,12 +103,12 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     private var heard by mutableStateOf(false)
     private var lastSpeechAt by mutableLongStateOf(0L)
     private var languagesOpen by mutableStateOf(false)
-    /** Mení sa pri zmene jazyka (panel si načíta nastavenia znova). */
+    /** Changes when the language changes (the panel re-reads the settings). */
     private var prefsRev by mutableStateOf(0)
 
     private var recognition: Recognition? = null
     private var bluetooth = false
-    /** Text pred kurzorom na začiatku diktovania (medzery a veľké písmená, pozri [DictationText]). */
+    /** Text before the cursor when dictation starts (spacing and capitals, see [DictationText]). */
     private var before: CharSequence? = null
 
     private fun log(m: String) = Log.i("SiliconEar", m)
@@ -120,7 +120,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     }
 
     override fun onCreateInputView(): View {
-        // Compose v okne klávesnice potrebuje vlastníka životného cyklu na koreňovom view okna.
+        // Compose in the keyboard window needs lifecycle owners on the window's root view.
         window.window?.decorView?.let {
             it.setViewTreeLifecycleOwner(this)
             it.setViewTreeSavedStateRegistryOwner(this)
@@ -138,7 +138,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        // Klávesnica zmizla: mikrofón nesmie bežať ďalej. Rozpísaný text ostane v poli.
+        // The keyboard is gone: the microphone must not keep running. Composing text stays in the field.
         cancel(keepPartial = true)
         phase = Phase.Idle
         move(Lifecycle.Event.ON_PAUSE)
@@ -147,17 +147,17 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
 
     override fun onDestroy() {
         cancel(keepPartial = true)
-        // super.onDestroy() ešte zavolá onFinishInputView, preto DESTROYED až potom.
+        // super.onDestroy() still calls onFinishInputView, so DESTROYED only afterwards.
         super.onDestroy()
         move(Lifecycle.Event.ON_DESTROY)
     }
 
-    /** Prechod životného cyklu pre Compose; po zničení sa už nič nemení. */
+    /** Lifecycle transition for Compose; nothing changes after destruction. */
     private fun move(event: Lifecycle.Event) {
         if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) lifecycleRegistry.handleLifecycleEvent(event)
     }
 
-    // ---- diktovanie ----
+    // ---- dictation ----
 
     private fun request(model: SpeechModel): SpeechModel.Request {
         return Prefs.request(this, model.manifest)
@@ -179,14 +179,14 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         val token = Any()
         startToken = token
         Microphones.prepare(this, choice, ::log) { ready ->
-            if (startToken !== token) return@prepare // medzitým zrušené
+            if (startToken !== token) return@prepare // cancelled in the meantime
             val r = Recognition(
                 model, request, AudioInput.Mic(this, ready),
                 Recognition.Options(partialResults = true, silenceMs = Prefs.silenceMs(this), fixer = Prefs.fixer(this)),
                 events,
             )
             recognition = r
-            log("klávesnica: diktovanie ${request.source}→${request.target}")
+            log("keyboard: dictation ${request.source}→${request.target}")
             r.start()
         }
     }
@@ -234,7 +234,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
             recognition = null
             releaseMic()
             currentInputConnection?.finishComposingText()
-            log("klávesnica: chyba $code ($message)")
+            log("keyboard: error $code ($message)")
             fail(
                 when (code) {
                     android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> getString(R.string.err_nothing_heard)
@@ -246,9 +246,9 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         }
     }
 
-    /** Späť na predošlú klávesnicu (ak nejaká je). */
+    /** Back to the previous keyboard (if there is one). */
     private fun switchBack() {
-        if (!switchToPreviousInputMethod()) log("klávesnica: predošlá klávesnica nie je")
+        if (!switchToPreviousInputMethod()) log("keyboard: no previous keyboard")
     }
 
     private fun backspace() {
@@ -260,8 +260,8 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     // ---- panel ----
 
     /**
-     * Mazanie: ťuknutie zmaže jeden znak, držanie maže ďalej (po 0,4 s opakovane, po chvíli rýchlejšie),
-     * kým sa tlačidlo nepustí.
+     * Backspace: a tap deletes one character, holding keeps deleting (repeating after 0.4 s, then faster)
+     * until the key is released.
      */
     @Composable
     private fun BackspaceKey() {
@@ -347,10 +347,10 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         }
     }
 
-    /** Jazyk diktovania; ťuknutím sa rozbalí výber (mení predvolený jazyk v nastaveniach). */
+    /** Dictation language; tapping expands the choice (changes the default language in settings). */
     @Composable
     private fun LanguageBar() {
-        val rev = prefsRev // čítanie stavu: po zmene jazyka sa panel prekreslí
+        val rev = prefsRev // read the state: the panel recomposes after a language change
         val m = ModelStore.activeManifest(this).takeIf { rev >= 0 } ?: return
         val (source, target) = Prefs.request(this, m)
         val label = Languages.name(source) + if (target != source) " → ${Languages.name(target)}" else ""
@@ -364,7 +364,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         LanguageChips(m, source, target) { s, t ->
             Prefs.setSourceLanguage(this@VoiceImeService, s)
             Prefs.setTargetLanguage(this@VoiceImeService, t.takeIf { it != s })
-            // po zmene jazyka reči ostane výber otvorený (ešte sa dá zvoliť preklad)
+            // after changing the spoken language the choice stays open (a translation can still be picked)
             if (s == source) languagesOpen = false
             prefsRev++
             start()

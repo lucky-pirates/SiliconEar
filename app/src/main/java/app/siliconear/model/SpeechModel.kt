@@ -3,25 +3,25 @@ package app.siliconear.model
 import java.util.concurrent.Future
 
 /**
- * Nainštalovaný model, ktorý vie prepísať úsek zvuku. Každý [ModelManifest.engine] má jednu
- * implementáciu (zatiaľ [app.siliconear.canary.CanaryModel]). Volá sa z ľubovoľného vlákna,
- * implementácia si sama zaistí, že model naraz používa len jedno vlákno.
+ * An installed model that can transcribe a piece of audio. Each [ModelManifest.engine] has one
+ * implementation (Canary, Parakeet, Whisper). Callable from any thread; the implementation makes
+ * sure the model is used by one thread at a time.
  */
 interface SpeechModel {
     val manifest: ModelManifest
 
-    /** Čo prepisovať: jazyk reči [source], jazyk výstupu [target] (≠ source = preklad), interpunkcia. */
+    /** What to transcribe: spoken language [source], output language [target] (≠ source = translation), punctuation. */
     data class Request(val source: String, val target: String = source, val punctuation: Boolean = true)
 
-    /** Začne načítavať model na pozadí, kým používateľ ešte hovorí. */
+    /** Starts loading the model in the background while the user is still speaking. */
     fun preload(): Future<*>
 
-    /** Prepis jedného úseku (16 kHz mono PCM16, najviac [ModelManifest.maxSamples] vzoriek). */
+    /** Transcribes one piece (16 kHz mono PCM16, at most [ModelManifest.maxSamples] samples). */
     fun transcribe(pcm: ShortArray, request: Request): Future<String>
 
-    /** Uvoľní model z pamäte hneď. */
+    /** Releases the model from memory right away. */
     fun release()
 
-    /** Ako dlho ostane model v pamäti po poslednom použití. */
+    /** How long the model stays in memory after its last use. */
     var keepLoadedMs: Long
 }

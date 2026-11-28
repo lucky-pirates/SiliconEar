@@ -9,9 +9,9 @@ import android.net.Uri
 import java.nio.ByteOrder
 
 /**
- * Zvuk zo súboru (hlasovka, nahrávka, video): dekóduje systémovými kodekmi (opus/ogg, m4a/aac,
- * mp3, wav, flac…), zmieša kanály a prevzorkuje na 16 kHz mono. Číta tak rýchlo, ako stíha prepis.
- * [progress] dostáva podiel spracovaného zvuku 0..1 (ak súbor udáva dĺžku).
+ * Audio from a file (voice message, recording, video): decoded with the system codecs (opus/ogg, m4a/aac,
+ * mp3, wav, flac…), channels mixed and resampled to 16 kHz mono. Reads as fast as transcription keeps up.
+ * [progress] gets the processed share of the audio 0..1 (if the file states its duration).
  */
 class FileAudio(
     private val context: Context,
@@ -19,13 +19,13 @@ class FileAudio(
     private val progress: (Float) -> Unit = {},
 ) : AudioInput() {
 
-    /** Dĺžka v ms (z hlavičky súboru), 0 = neznáma. Platí po [probe]. */
+    /** Duration in ms (from the file header), 0 = unknown. Valid after [probe]. */
     var durationMs = 0L
         private set
 
     enum class Problem { NoAudio, Unreadable }
 
-    /** Prečíta hlavičku: či súbor má zvukovú stopu a akú má dĺžku. null = v poriadku. */
+    /** Reads the header: whether the file has an audio track and how long it is. null = fine. */
     fun probe(): Problem? = runCatching {
         val ex = MediaExtractor()
         try {
@@ -47,7 +47,7 @@ class FileAudio(
         var codec: MediaCodec? = null
         try {
             ex.setDataSource(context, uri, null)
-            val track = audioTrack(ex) ?: error("v súbore nie je zvuk")
+            val track = audioTrack(ex) ?: error("the file has no audio")
             ex.selectTrack(track)
             val format = ex.getTrackFormat(track)
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L

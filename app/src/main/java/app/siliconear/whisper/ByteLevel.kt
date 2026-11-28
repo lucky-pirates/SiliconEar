@@ -1,12 +1,12 @@
 package app.siliconear.whisper
 
 /**
- * Byte-level BPE (GPT-2, Whisper): tokeny sú bajty UTF-8 prepísané na tlačiteľné znaky
- * (`bytes_to_unicode`). Text sa skladá spätne na bajty a tie sa dekódujú ako UTF-8, takže znak
- * rozdelený do viacerých tokenov („ť“ = 2 bajty) sa poskladá správne. Bez závislosti na Androide.
+ * Byte-level BPE (GPT-2, Whisper): tokens are UTF-8 bytes mapped to printable characters
+ * (`bytes_to_unicode`). The text is turned back into bytes and decoded as UTF-8, so a character
+ * split across several tokens ("ť" = 2 bytes) comes out right. No Android dependency.
  */
 object ByteLevel {
-    /** Znak tokenu → bajt (inverzia `bytes_to_unicode` z GPT-2). */
+    /** Token character → byte (the inverse of GPT-2's `bytes_to_unicode`). */
     private val charToByte: Map<Char, Int> = run {
         val bs = ((33..126) + (161..172) + (174..255)).toMutableList()
         val cs = bs.toMutableList()

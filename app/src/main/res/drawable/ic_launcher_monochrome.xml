@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tematická ikona (Android ju zafarbí): obrys čipu, vývody a ucho. -->
+<!-- Themed icon (Android tints it): chip outline, pins and ear. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">

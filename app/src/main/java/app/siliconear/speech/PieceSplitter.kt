@@ -1,18 +1,18 @@
 package app.siliconear.speech
 
 /**
- * Delí nahrávku na kúsky, ktoré model prepíše naraz (Canary najviac 9,99 s; prevzaté z Hermesoidu,
- * kde boli kúsky do 50 s – odtiaľ predvolené hodnoty v testoch).
- * Kúsok má najviac [maxSamples]; strih je v najtichšom 100 ms úseku medzi [minSamples]
- * a [maxSamples], teda spravidla v pauze medzi slovami. Kúsky odchádzajú počas nahrávania,
- * takže dlhá reč je z väčšej časti prepísaná, kým používateľ dohovorí. Bez závislosti na Androide.
+ * Splits a recording into pieces the model transcribes at once (Canary at most 9.99 s; taken from
+ * Hermesoid, where pieces were up to 50 s – hence the defaults used in the tests).
+ * A piece has at most [maxSamples]; it is cut in the quietest 100 ms window between [minSamples]
+ * and [maxSamples], usually in a pause between words. Pieces leave while recording, so long speech
+ * is mostly transcribed by the time the user stops. No Android dependency.
  */
 class PieceSplitter(
     sampleRate: Int = 16_000,
     private val minSamples: Int = sampleRate * 30,
     private val maxSamples: Int = sampleRate * 50,
     private val frame: Int = sampleRate / 10,
-    /** Posledný kúsok kratší ako toto (0,3 s) neobsahuje slová. */
+    /** A last piece shorter than this (0.3 s) contains no words. */
     private val minLast: Int = sampleRate * 3 / 10,
     private val onPiece: (pcm: ShortArray, last: Boolean) -> Unit,
 ) {
@@ -32,7 +32,7 @@ class PieceSplitter(
         }
     }
 
-    /** Koniec nahrávania: zvyšok ako posledný kúsok (aj prázdny, aby príjemca vedel, že je koniec). */
+    /** End of recording: the rest as the last piece (even empty, so the receiver knows it's the end). */
     fun finish() {
         val rest = if (size >= minLast) buffer.copyOf(size) else ShortArray(0)
         size = 0
@@ -49,7 +49,7 @@ class PieceSplitter(
         onPiece(piece, false)
     }
 
-    /** Index začiatku najtichšieho okna medzi min a max (podľa súčtu absolútnych hodnôt). */
+    /** Start index of the quietest window between min and max (by the sum of absolute values). */
     internal fun quietestCut(): Int {
         var best = maxSamples
         var bestEnergy = Long.MAX_VALUE

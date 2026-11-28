@@ -19,8 +19,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * Sťahovanie modelu ako služba v popredí: beží, aj keď používateľ appku zavrie, a v notifikácii
- * ukazuje priebeh. Samotné sťahovanie je v [Downloads].
+ * Model download as a foreground service: it keeps running when the user closes the app and shows
+ * the progress in a notification. The download itself is in [Downloads].
  */
 class DownloadService : Service() {
     companion object {

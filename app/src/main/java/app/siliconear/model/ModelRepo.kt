@@ -7,23 +7,23 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Repozitár modelov na Hugging Face Hub: `index.json` so zoznamom manifestov a súbory modelov
- * v priečinkoch podľa id (`<id>/<súbor>`). Appka index stiahne na požiadanie a uloží ako
- * `files/catalog.json`; katalóg = modely v appke + z indexu (novšia verzia vyhráva).
+ * Model repository on the Hugging Face Hub: `index.json` with the list of manifests and the model files
+ * in folders named by id (`<id>/<file>`). The app downloads the index on request and stores it as
+ * `files/catalog.json`; catalog = bundled models + the index (the index wins).
  *
- * Index: `{"format": 1, "models": [ <manifest>, … ]}`; súbor bez `url` sa sťahuje z `BASE/<id>/<name>`.
+ * Index: `{"format": 1, "models": [ <manifest>, … ]}`; a file without `url` is downloaded from `BASE/<id>/<name>`.
  */
 object ModelRepo {
-    /** Repozitár s modelmi (Hugging Face, vetva main). */
+    /** The model repository (Hugging Face, main branch). */
     const val BASE = "https://huggingface.co/lucky-pirates/SiliconEar/resolve/main/"
     private const val INDEX = "index.json"
 
     private fun cache(c: Context) = File(c.filesDir, "catalog.json")
 
-    /** Adresa súboru modelu. */
+    /** URL of a model file. */
     fun url(m: ModelManifest, f: ModelManifest.ModelFile): String = f.url ?: "$BASE${m.id}/${f.name}"
 
-    /** Modely z posledného stiahnutého indexu (prázdne, kým sa index nestiahne). */
+    /** Models from the last downloaded index (empty until the index is downloaded). */
     fun cached(c: Context): List<ModelManifest> = runCatching { parse(cache(c).readText()) }.getOrDefault(emptyList())
 
     fun parse(json: String): List<ModelManifest> {
@@ -32,7 +32,7 @@ object ModelRepo {
         return List(a.length()) { i -> runCatching { ModelManifest.parse(a.getJSONObject(i).toString()) }.getOrNull() }.filterNotNull()
     }
 
-    /** Stiahne index (mimo hlavného vlákna). Vracia počet modelov, alebo vyhodí chybu siete. */
+    /** Downloads the index (off the main thread). Returns the number of models or throws a network error. */
     fun refresh(c: Context): Int {
         val conn = URL(BASE + INDEX).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000

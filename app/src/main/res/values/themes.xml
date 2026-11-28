@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dialóg diktovania: priehľadné okno nad volajúcou appkou, panel kreslí Compose. -->
+    <!-- Dictation dialog: a transparent window over the calling app; Compose draws the panel. -->
     <style name="Theme.SiliconEar.Dialog" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

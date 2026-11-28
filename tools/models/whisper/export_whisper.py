@@ -1,15 +1,15 @@
-"""Whisper (openai/whisper-*) pre SiliconEar: LiteRT na CPU s pevnými rozmermi.
+"""Whisper (openai/whisper-*) for SiliconEar: LiteRT on the CPU with fixed shapes.
 
-Tri modely (engine „whisper“ v appke):
-  encoder.tflite  surový zvuk [1, 480000] float (30 s, 16 kHz) -> skryté stavy [1, 1500, D]
-                  (log-mel príznaky ako WhisperFeatureExtractor sú súčasťou modelu: STFT ako konvolúcia)
-  cross.tflite    skryté stavy -> kľúče a hodnoty krížovej pozornosti [L, 2, H, 1500, HD] (raz za úsek)
-  step.tflite     token [1,1], pozícia [1], cache [L, 2, H, T, HD], cross
-                  -> ďalší token (argmax medzi textom a <|endoftext|>), najpravdepodobnejší jazyk, nová cache
+Three models (engine "whisper" in the app):
+  encoder.tflite  raw audio [1, 480000] float (30 s, 16 kHz) -> hidden states [1, 1500, D]
+                  (log-mel features like WhisperFeatureExtractor are part of the model: STFT as a convolution)
+  cross.tflite    hidden states -> cross-attention keys and values [L, 2, H, 1500, HD] (once per piece)
+  step.tflite     token [1,1], position [1], cache [L, 2, H, T, HD], cross
+                  -> next token (argmax over text and <|endoftext|>), most likely language, new cache
 
-Použitie (WSL, venv z Hermesoid tools/canary-tpu):
-  python export_whisper.py <priečinok modelu HF> <výstup> [check <zvuk>]
-Vytvorí aj vocab.txt (tokeny v tvare byte-level BPE) a languages.json pre manifest.
+Usage (Python with torch, transformers, litert-torch, ai-edge-litert, librosa):
+  python export_whisper.py <HF model folder> <output> [export] [check <audio>] [manifest]
+Also writes vocab.txt (tokens in byte-level BPE form) and tokens.json for the manifest.
 """
 import json
 import os
@@ -21,11 +21,11 @@ import torch.nn.functional as F
 
 
 def _gelu_erf(x, approximate="none"):
-    """GELU bez fma: konvertor LiteRT nepozná op `fma`, na ktorý sa rozkladá vstavaná GELU."""
+    """GELU without fma: the LiteRT converter doesn't know the `fma` op the built-in GELU decomposes into."""
     return 0.5 * x * (1.0 + torch.erf(x * 0.7071067811865476))
 
 
-# pred vytvorením modelu: Transformers si funkciu uloží pri konštrukcii vrstiev
+# before the model is created: Transformers stores the function when building the layers
 torch.nn.functional.gelu = _gelu_erf
 from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration  # noqa: E402
 
@@ -49,7 +49,7 @@ EOT = gen["eos_token_id"]
 
 
 class Frontend(torch.nn.Module):
-    """Log-mel ako WhisperFeatureExtractor: Hann 400 (periodické), hop 160, center s odrazom, |X|², mel, log10."""
+    """Log-mel like WhisperFeatureExtractor: Hann 400 (periodic), hop 160, center with reflection, |X|², mel, log10."""
 
     def __init__(self):
         super().__init__()
@@ -65,10 +65,10 @@ class Frontend(torch.nn.Module):
         x = audio[:, None, :]
         left = torch.flip(x[:, :, 1:201], dims=[2])
         right = torch.flip(x[:, :, -201:-1], dims=[2])
-        x = torch.cat([left, x, right], dim=2)               # odraz 200 vzoriek na oboch stranách
+        x = torch.cat([left, x, right], dim=2)               # reflect 200 samples on both sides
         re = F.conv1d(x, self.re, stride=160)                 # [1, 201, 3001]
         im = F.conv1d(x, self.im, stride=160)
-        power = (re * re + im * im)[:, :, :FRAMES]            # posledný rámec sa zahadzuje
+        power = (re * re + im * im)[:, :, :FRAMES]            # the last frame is dropped
         mel = torch.matmul(self.mel, power)                   # [1, 80, 3000]
         logm = torch.log10(torch.clamp(mel, min=1e-10))
         logm = torch.maximum(logm, logm.amax(dim=(1, 2), keepdim=True) - 8.0)
@@ -135,8 +135,8 @@ class Step(torch.nn.Module):
             h = r + l.fc2(l.activation_fn(l.fc1(y)))
         h = d.layer_norm(h)
         logits = (h @ d.embed_tokens.weight.T)[0, 0]                       # [V]
-        nxt = torch.argmax(logits[: EOT + 1])                              # text alebo <|endoftext|>
-        lang = torch.argmax(logits[LANG_LO: LANG_HI + 1]) + LANG_LO        # rozpoznanie jazyka
+        nxt = torch.argmax(logits[: EOT + 1])                              # text or <|endoftext|>
+        lang = torch.argmax(logits[LANG_LO: LANG_HI + 1]) + LANG_LO        # language detection
         kv = torch.stack(new)                                              # [L,2,H,1,HD]
         hot = (idx == pos).to(torch.float32)[None, None, None, :, None]
         new_cache = cache * (1 - hot) + kv * hot
@@ -153,7 +153,7 @@ def pad(audio):
 
 
 def decode(run_enc, run_cross, run_step, audio, lang):
-    """Greedy prepis cez tri časti (rovnako ako appka). lang=None -> rozpoznať jazyk."""
+    """Greedy transcription through the three parts (like the app). lang=None -> detect the language."""
     sot, transcribe, notimestamps = gen["decoder_start_token_id"], gen["task_to_id"]["transcribe"], gen["no_timestamps_token_id"]
     enc = run_enc(pad(audio)[None])
     cross = run_cross(enc)
@@ -204,7 +204,7 @@ def tflite_runner():
 
     def run_step(t, p, cache, x):
         r = s(args_0=t, args_1=p, args_2=cache, args_3=x)
-        outs = [r[k] for k in sorted(r)]  # output_0 ďalší token, output_1 jazyk, output_2 cache
+        outs = [r[k] for k in sorted(r)]  # output_0 next token, output_1 language, output_2 cache
         return outs
 
     return (lambda a: first(e(args_0=a))), (lambda x: first(c(args_0=x))), run_step
@@ -215,23 +215,23 @@ def check(path):
     from transformers import WhisperTokenizer
     tok = WhisperTokenizer.from_pretrained(SRC)
     audio, _ = librosa.load(path, sr=16000)
-    # 1) príznaky: náš Frontend vs WhisperFeatureExtractor
+    # 1) features: our Frontend vs WhisperFeatureExtractor
     ref = fe(pad(audio), sampling_rate=16000, return_tensors="np").input_features
     with torch.no_grad():
         ours = Frontend()(torch.from_numpy(pad(audio)[None])).numpy()
-    print("log-mel max rozdiel:", float(np.abs(ours - ref).max()))
-    # 2) prepis cez HF generate
+    print("log-mel max difference:", float(np.abs(ours - ref).max()))
+    # 2) transcription with HF generate
     with torch.no_grad():
         ids = model.generate(torch.from_numpy(ref), language="sk", task="transcribe")[0].tolist()
     print("HF        :", tok.decode(ids, skip_special_tokens=True))
-    # 3) naše časti v PyTorch a v LiteRT
+    # 3) our parts in PyTorch and in LiteRT
     for name, runner in [("PyTorch", torch_runner()), ("LiteRT", tflite_runner() if os.path.exists(os.path.join(OUT, "step.tflite")) else None)]:
         if runner is None:
             continue
         lang, out = decode(*runner, audio, "sk")
         print(f"{name:10}:", tok.decode(out))
         lang, out = decode(*runner, audio, None)
-        print(f"{name:10}: jazyk {tok.convert_ids_to_tokens(lang)} ->", tok.decode(out))
+        print(f"{name:10}: language {tok.convert_ids_to_tokens(lang)} ->", tok.decode(out))
 
 
 def export():
@@ -243,7 +243,7 @@ def export():
     ss = (torch.zeros(1, 1, dtype=torch.int32), torch.zeros(1, dtype=torch.int32),
           torch.zeros(L, 2, H, MAX_TOK, HD), torch.randn(L, 2, H, ENC, HD))
     litert_torch.convert(step_m, ss).export(os.path.join(OUT, "step.tflite"))
-    # slovník: tokeny v tvare byte-level BPE (bez znakov nového riadku), jeden na riadok, podľa id
+    # vocabulary: tokens in byte-level BPE form (no newline characters), one per line, by id
     t = json.load(open(os.path.join(SRC, "tokenizer.json"), encoding="utf-8"))
     vocab = dict(t["model"]["vocab"])
     for a in t.get("added_tokens", []):
@@ -257,11 +257,11 @@ def export():
     json.dump({"languages": langs, "sot": gen["decoder_start_token_id"], "transcribe": gen["task_to_id"]["transcribe"],
                "translate": gen["task_to_id"]["translate"], "notimestamps": gen["no_timestamps_token_id"], "eot": EOT,
                "maxTokens": MAX_TOK}, open(os.path.join(OUT, "tokens.json"), "w"), indent=1)
-    print("hotovo:", sorted(os.listdir(OUT)))
+    print("done:", sorted(os.listdir(OUT)))
 
 
 def manifest():
-    """model.json pre SiliconEar (súbory s veľkosťou a sha256, jazyky, nastavenia enginu)."""
+    """model.json for SiliconEar (files with size and SHA-256, languages, engine settings)."""
     import hashlib
     size = os.path.basename(os.path.normpath(SRC)).replace("whisper-", "")
     tokens = json.load(open(os.path.join(OUT, "tokens.json")))
@@ -287,7 +287,7 @@ def manifest():
         "attribution": f"OpenAI Whisper {size} (openai/whisper-{size}), MIT",
         "sampleRate": 16000,
         "maxSamples": SAMPLES,
-        "minPieceSamples": 20 * 16000,  # celé 30 s okno sa spracuje vždy: strihať čo najneskôr
+        "minPieceSamples": 20 * 16000,  # the full 30 s window is always processed: cut as late as possible
         "languageMode": "optional",
         "files": files,
         "languages": tokens["languages"],

@@ -1,17 +1,17 @@
 package app.siliconear.speech
 
 /**
- * Ticho pred prvou rečou sa do prepisu neposiela: kým [SpeechGate] nezachytí reč, drží sa len
- * posledných [maxSamples] zvuku (pre-roll). Keď reč začne, pôjde do prepisu tento kúsok a za ním
- * všetko ďalšie. Pre-roll zachová tichý začiatok prvého slova (detektor potvrdí reč až po ~0,3 s
- * hlasného zvuku). Model tak nedostáva sekundy ticha, na ktorých si rád vymýšľa („Ďakujem.“),
- * a prvý úsek je plný reči. Bez závislosti na Androide.
+ * Silence before the first speech is not transcribed: until [SpeechGate] hears speech, only the last
+ * [maxSamples] of audio are kept (pre-roll). When speech starts, this chunk goes to transcription
+ * followed by everything else. The pre-roll keeps the quiet start of the first word (the detector
+ * confirms speech only after ~0.3 s of loud sound). The model doesn't get seconds of silence, on which it
+ * likes to invent text ("Thank you."), and the first piece is full of speech. No Android dependency.
  */
 class Preroll(private val maxSamples: Int) {
     private val frames = ArrayDeque<ShortArray>()
     private var size = 0
 
-    /** Zahodené ticho pred rečou (vzorky). */
+    /** Silence dropped before speech (samples). */
     var dropped = 0L
         private set
 
@@ -25,6 +25,6 @@ class Preroll(private val maxSamples: Int) {
         }
     }
 
-    /** Vráti držaný zvuk v poradí a vyprázdni sa. */
+    /** Returns the held audio in order and empties itself. */
     fun drain(): List<ShortArray> = frames.toList().also { frames.clear(); size = 0 }
 }

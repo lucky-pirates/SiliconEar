@@ -33,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
-/** Úprava opráv („rozpoznané → nahradiť“) alebo slovníka (slová, ktoré sa majú zachovať). */
+/** Editing corrections ("recognized → replace with") or the dictionary (words to keep in this form). */
 class FixesActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_MODE = "mode"

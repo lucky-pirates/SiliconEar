@@ -7,30 +7,30 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Rozhoduje po 100 ms úsekoch, či sa hovorí. Hlasitosť meria bez hlbokých tónov (pod ~250 Hz),
- * lebo hluk auta či vetra je hlavne dunenie, ktoré by inak prekrylo bežnú reč. Zvuk na prepis sa nemení.
+ * Decides per 100 ms frame whether someone is speaking. Loudness is measured without low tones (below ~250 Hz),
+ * because car or wind noise is mostly rumble that would otherwise mask normal speech. The audio itself is not changed.
  *
- * Hranica sa prispôsobuje hluku pozadia: na začiatok reči treba byť o [START_DB] nad hlukom,
- * kým sa hovorí, stačí [KEEP_DB] (normálny hlas po hlasnejšom začiatku ešte stále počíta ako reč).
+ * The threshold adapts to background noise: speech must start [START_DB] above the noise,
+ * while speaking [KEEP_DB] is enough (a normal voice after a louder start still counts as speech).
  */
 class SpeechGate(rate: Int) {
 
     companion object {
-        /** Najnižšia hranica reči v dBFS (po odfiltrovaní hlbokých tónov). Ticho v izbe ~ −75, reč −40 a vyššie. */
+        /** Lowest speech threshold in dBFS (after removing low tones). A quiet room ~ −75, speech −40 and above. */
         const val FLOOR_DB = -48.0
         const val START_DB = 8.0
         const val KEEP_DB = 5.0
-        /** Hluk pozadia = najtichší úsek za posledné 3 s (medzi slovami sú vždy medzery). */
+        /** Background noise = quietest frame of the last 3 s (there are always gaps between words). */
         private const val NOISE_WINDOW = 30
-        /** O koľko dB za úsek môže odhad hluku stúpnuť (súvislá reč ho tak rýchlo nevytlačí nahor). */
+        /** How many dB per frame the noise estimate may rise (so continuous speech doesn't push it up quickly). */
         private const val NOISE_RISE_DB = 0.3
         private const val CUTOFF_HZ = 250.0
     }
 
-    /** [db] hlasitosť úseku, [threshold] platná hranica, [speech] = úsek sa počíta ako reč. */
+    /** [db] frame loudness, [threshold] the threshold in effect, [speech] = the frame counts as speech. */
     data class Frame(val db: Double, val threshold: Double, val speech: Boolean)
 
-    // Hornopriepustný filter (Butterworth 2. rádu).
+    // High-pass filter (2nd order Butterworth).
     private val b0: Double; private val b1: Double; private val b2: Double
     private val a1: Double; private val a2: Double
     private var x1 = 0.0; private var x2 = 0.0; private var y1 = 0.0; private var y2 = 0.0
@@ -48,19 +48,19 @@ class SpeechGate(rate: Int) {
     private var noise: Double? = null
     private var loudFrames = 0
 
-    /** Zachytila sa reč (aspoň 0,3 s nad hranicou; krátke cvaknutie sa nepočíta). */
+    /** Speech was heard (at least 0.3 s above the threshold; a short click doesn't count). */
     var heard = false
         private set
 
-    /** Odhad hluku pozadia v dBFS. */
+    /** Background noise estimate in dBFS. */
     val noiseDb: Double? get() = noise
 
     fun frame(pcm: ShortArray): Frame {
         val db = filteredDb(pcm)
         recent.addLast(db)
         if (recent.size > NOISE_WINDOW) recent.removeFirst()
-        // Hluk sa odhaduje od prvého úseku: v aute je nad pevnou hranicou, a keby platila ona,
-        // dunenie by sa hneď počítalo ako reč a odpočet ticha by bežal počas rozprávania.
+        // Noise is estimated from the first frame: in a car it is above the fixed floor, and if the floor applied,
+        // the rumble would count as speech right away and the silence countdown would run while talking.
         val low = recent.min()
         val prev = noise
         val n = if (prev == null || low <= prev) low else minOf(low, prev + NOISE_RISE_DB)

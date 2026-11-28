@@ -51,7 +51,7 @@ class RequestResolverTest {
         val input = FloatArray(from) { sin(2 * PI * 440 * it / from).toFloat() } // 1 s
         val out = ArrayList<Float>()
         val r = Resampler(from, 16_000)
-        // po kúskoch rôznej dĺžky, ako z rúry
+        // in chunks of different lengths, like from a pipe
         var i = 0
         for (n in generateSequence(317) { (it * 7) % 1000 + 1 }) {
             if (i >= input.size) break
@@ -59,10 +59,10 @@ class RequestResolverTest {
             r.process(input.copyOfRange(i, i + len), len) { out += it }
             i += len
         }
-        assertTrue("dĺžka ${out.size}", abs(out.size - 16_000) <= 2)
+        assertTrue("length ${out.size}", abs(out.size - 16_000) <= 2)
         for (k in 100 until 15_900 step 97) {
             val expected = sin(2 * PI * 440 * k / 16_000.0).toFloat()
-            assertTrue("vzorka $k: ${out[k]} vs $expected", abs(out[k] - expected) < 0.02f)
+            assertTrue("sample $k: ${out[k]} vs $expected", abs(out[k] - expected) < 0.02f)
         }
     }
 }

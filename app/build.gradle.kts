@@ -9,13 +9,13 @@ android {
 
     defaultConfig {
         applicationId = "com.luckypirates.siliconear"
-        // Zvuk od volajúcej appky rúrou (RecognizerIntent.EXTRA_AUDIO_SOURCE) je od Androidu 13;
-        // NPU runtime Google Tensor potrebuje aspoň 31. Pixel 10 má Android 16+.
+        // Audio from the calling app through a pipe (RecognizerIntent.EXTRA_AUDIO_SOURCE) needs Android 13;
+        // the Google Tensor NPU runtime needs at least 31. Pixel 10 ships with Android 16+.
         minSdk = 34
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        // Prepis na TPU (LiteRT NPU) je len pre arm64.
+        // TPU transcription (LiteRT NPU) is arm64 only.
         ndk { abiFilters.add("arm64-v8a") }
     }
 
@@ -30,7 +30,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Knižnice NPU runtime (Google Tensor) sa rozbalia na disk, dispatch knižnica sa načítava podľa cesty.
+    // The NPU runtime libraries (Google Tensor) are extracted to disk; the dispatch library is loaded by path.
     packaging { jniLibs { useLegacyPackaging = true } }
 
     buildFeatures {
@@ -45,11 +45,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
-    // Verzia musí sedieť s kompilátorom modelov (ai-edge-litert 2.3.0), pozri Hermesoid tools/canary-tpu.
+    // The version must match the model compiler (ai-edge-litert 2.3.0).
     implementation("com.google.ai.edge.litert:litert:2.3.0")
     implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.3.0")
 
     testImplementation("junit:junit:4.13.2")
-    // org.json v unit testoch na PC (Android ho v testoch nemá, len prázdne stuby).
+    // org.json in unit tests on the PC (Android only has empty stubs in tests).
     testImplementation("org.json:json:20240303")
 }

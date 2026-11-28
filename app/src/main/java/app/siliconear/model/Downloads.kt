@@ -13,10 +13,10 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * Sťahovanie modelov z [ModelRepo] priamo do `files/models/<id>.download/` s pokračovaním po
- * prerušení (HTTP Range). Po stiahnutí všetkých súborov sa overí veľkosť a sha256 a priečinok sa
- * premenuje na nainštalovaný model ([ModelStore.adopt]). Naraz sa sťahuje jeden model; beží v
- * [app.siliconear.DownloadService] (služba v popredí s notifikáciou).
+ * Downloads models from [ModelRepo] straight into `files/models/<id>.download/`, resuming after an
+ * interruption (HTTP Range). When all files are there, size and SHA-256 are verified and the folder
+ * becomes the installed model ([ModelStore.adopt]). One model downloads at a time; it runs in
+ * [app.siliconear.DownloadService] (a foreground service with a notification).
  */
 object Downloads {
     sealed interface State {
@@ -38,27 +38,27 @@ object Downloads {
 
     fun dir(c: Context, id: String) = File(ModelStore.root(c), "$id.download")
 
-    /** Koľko z modelu je už stiahnuté (z prerušeného sťahovania). */
+    /** How much of the model is already downloaded (from an interrupted download). */
     fun downloaded(c: Context, m: ModelManifest): Long =
         m.files.sumOf { minOf(File(dir(c, m.id), it.name).length(), it.size) }
 
-    /** Koľko miesta ešte treba (so zálohou 200 MB) a koľko je voľného. */
+    /** How much space is still needed (with a 200 MB margin) and how much is free. */
     fun space(c: Context, m: ModelManifest): Pair<Long, Long> =
         (m.totalSize - downloaded(c, m) + 200_000_000L) to StatFs(c.filesDir.path).availableBytes
 
-    /** Telefón je na sieti, ktorá sa platí podľa dát (mobilné dáta, zdieľaný hotspot). */
+    /** The phone is on a network billed by data (mobile data, shared hotspot). */
     fun metered(c: Context): Boolean {
         val cm = c.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
-    /** Zahodí rozpracované sťahovanie. */
+    /** Discards a partial download. */
     fun discard(c: Context, id: String) { dir(c, id).deleteRecursively() }
 
-    class Cancelled : RuntimeException("zrušené")
+    class Cancelled : RuntimeException("cancelled")
 
-    /** Stiahne a nainštaluje model (volá služba, mimo hlavného vlákna). */
+    /** Downloads and installs a model (called by the service, off the main thread). */
     fun run(c: Context, m: ModelManifest) {
         cancel = false
         val d = dir(c, m.id).apply { mkdirs() }
@@ -66,7 +66,7 @@ object Downloads {
         _state.value = State.Running(m.id, m.name, downloaded(c, m), total)
         try {
             val (need, free) = space(c, m)
-            check(free >= need) { "málo miesta: treba ${need / 1_000_000} MB, voľných ${free / 1_000_000} MB" }
+            check(free >= need) { "not enough space: ${need / 1_000_000} MB needed, ${free / 1_000_000} MB free" }
             for (f in m.files) {
                 val dest = File(d, f.name)
                 fetch(ModelRepo.url(m, f), dest, f.size) { _state.value = State.Running(m.id, m.name, downloaded(c, m), total) }
@@ -74,10 +74,10 @@ object Downloads {
             _state.value = State.Running(m.id, m.name, total, total, verifying = true)
             for (f in m.files) {
                 val file = File(d, f.name)
-                check(file.length() == f.size) { "${f.name}: ${file.length()} B, čakám ${f.size} B" }
+                check(file.length() == f.size) { "${f.name}: ${file.length()} B, expected ${f.size} B" }
                 if (sha256(file) != f.sha256) {
-                    file.delete() // poškodený: pri ďalšom pokuse sa stiahne znova
-                    error("${f.name}: kontrolný súčet nesedí")
+                    file.delete() // damaged: downloaded again on the next attempt
+                    error("${f.name}: checksum mismatch")
                 }
             }
             ModelStore.adopt(c, m, d)
@@ -88,7 +88,7 @@ object Downloads {
         }
     }
 
-    /** Stiahne [url] do [dest]; ak časť už existuje, pokračuje od nej (Range). */
+    /** Downloads [url] into [dest]; if part of it exists, continues from there (Range). */
     private fun fetch(url: String, dest: File, size: Long, progress: () -> Unit) {
         if (dest.length() == size) return
         if (dest.length() > size) dest.delete()
@@ -104,7 +104,7 @@ object Downloads {
             try {
                 val code = conn.responseCode
                 val append = code == 206
-                check(code == 200 || code == 206) { "HTTP $code pre ${dest.name}" }
+                check(code == 200 || code == 206) { "HTTP $code for ${dest.name}" }
                 conn.inputStream.use { input ->
                     FileOutputStream(dest, append).use { out ->
                         val buf = ByteArray(1 shl 16)
@@ -120,10 +120,10 @@ object Downloads {
                     }
                 }
                 progress()
-                check(dest.length() == size) { "${dest.name}: stiahnutých ${dest.length()} B z $size B" }
+                check(dest.length() == size) { "${dest.name}: downloaded ${dest.length()} B of $size B" }
                 return
             } catch (e: java.io.IOException) {
-                // výpadok siete: pár pokusov, potom chyba (rozpracovaný súbor ostane na pokračovanie)
+                // network outage: a few retries, then an error (the partial file stays for resuming)
                 if (++attempt >= 3) throw e
                 Thread.sleep(2_000L * attempt)
             } finally {

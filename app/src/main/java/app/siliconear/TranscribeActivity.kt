@@ -49,9 +49,9 @@ import app.siliconear.speech.Recognition
 import app.siliconear.ui.LanguageChips
 
 /**
- * Prepis zvukového súboru: hlasovka alebo nahrávka zdieľaná do SiliconEar (ACTION_SEND),
- * otvorená v SiliconEar (ACTION_VIEW) alebo vybraná v appke. Text rastie počas prepisu, potom
- * sa dá skopírovať alebo zdieľať. Jazyk a preklad sa volia len pre tento súbor.
+ * Transcription of an audio file: a voice message or recording shared to SiliconEar (ACTION_SEND),
+ * opened with SiliconEar (ACTION_VIEW) or picked in the app. The text grows during transcription and
+ * can then be copied or shared. Language and translation are chosen just for this file.
  */
 class TranscribeActivity : ComponentActivity() {
 
@@ -65,7 +65,7 @@ class TranscribeActivity : ComponentActivity() {
     private var source by mutableStateOf("")
     private var target by mutableStateOf("")
     private var languagesOpen by mutableStateOf(false)
-    /** Model pre tento súbor: z extra [app.siliconear.speech.Extras.MODEL], inak aktívny. */
+    /** Model for this file: from the extra [app.siliconear.speech.Extras.MODEL], otherwise the active one. */
     private var modelId by mutableStateOf<String?>(null)
 
     private var uri: Uri? = null
@@ -81,7 +81,7 @@ class TranscribeActivity : ComponentActivity() {
         start()
     }
 
-    /** Ďalší súbor do už otvorenej obrazovky: prepísať ten nový. */
+    /** Another file into the already open screen: transcribe the new one. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -112,7 +112,7 @@ class TranscribeActivity : ComponentActivity() {
 
     private fun manifest() = ModelStore.activeManifest(this, modelId) ?: ModelStore.activeManifest(this)
 
-    /** Iný model: jazyk a preklad podľa nastavení, prispôsobené tomu, čo model vie. */
+    /** Another model: language and translation from the settings, adapted to what the model can do. */
     private fun pickModel(id: String?) {
         modelId = id?.takeIf { ModelStore.activeManifest(this, it) != null }
         manifest()?.let { m -> Prefs.request(this, m).let { source = it.source; target = it.target } }
@@ -130,7 +130,7 @@ class TranscribeActivity : ComponentActivity() {
             null -> {}
         }
         durationMs = input.durationMs
-        // Prepis môže trvať aj minúty: obrazovka nezhasne, kým beží.
+        // Transcription can take minutes: the screen stays on while it runs.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val t0 = SystemClock.elapsedRealtime()
         val r = Recognition(
@@ -152,7 +152,7 @@ class TranscribeActivity : ComponentActivity() {
                 }
                 override fun onError(code: Int, message: String) {
                     recognition = null
-                    android.util.Log.i("SiliconEar", "súbor: chyba $code ($message)")
+                    android.util.Log.i("SiliconEar", "file: error $code ($message)")
                     fail(if (code == SpeechRecognizer.ERROR_NO_MATCH) R.string.file_err_no_speech else R.string.file_err_failed)
                 }
             },
@@ -201,7 +201,7 @@ class TranscribeActivity : ComponentActivity() {
                         label = { Text(u.name) },
                     )
                 }
-                // výber jazyka len ak je z čoho vyberať (Parakeet jazyk rozpozná vždy sám, bez prekladu)
+                // language choice only if there is something to choose (Parakeet always detects, no translation)
                 if (source.isNotEmpty() && (m.sourceChoices().size > 1 || m.targets(source).size > 1)) {
                     val label = Languages.name(source) + if (target != source) " → ${Languages.name(target)}" else ""
                     TextButton(onClick = { languagesOpen = !languagesOpen }) { Text(label + if (languagesOpen) "  ▴" else "  ▾") }

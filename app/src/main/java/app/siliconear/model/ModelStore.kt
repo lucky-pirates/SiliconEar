@@ -14,12 +14,12 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /**
- * Modely v telefóne: katalóg známych modelov (zatiaľ v appke, `assets/models/<id>.json`, neskôr z repozitára),
- * nainštalované modely (`files/models/<id>/model.json` + súbory) a aktívny model.
+ * Models on the phone: the catalog of known models (bundled `assets/models/<id>.json` plus the
+ * repository index), installed models (`files/models/<id>/model.json` + files) and the active model.
  *
- * Modely sú vo vnútornom úložisku appky: odtiaľ sa načítajú citeľne rýchlejšie ako zo zdieľaného
- * úložiska. Inštalácia ([install]) kopíruje do `<id>.part`, overí veľkosť a sha256
- * každého súboru a až potom priečinok premenuje, takže polovičný model nikdy nie je „nainštalovaný“.
+ * Models live in the app's internal storage, which loads noticeably faster than shared storage.
+ * Installation ([install]) copies into `<id>.part`, checks the size and SHA-256 of every file and
+ * only then renames the folder, so a half-copied model is never "installed".
  */
 object ModelStore {
 
@@ -28,12 +28,12 @@ object ModelStore {
     fun root(c: Context) = File(c.filesDir, "models")
     fun dir(c: Context, id: String) = File(root(c), id)
 
-    /** Sem sa dá model nahrať cez adb: `Android/data/<balík>/files/import/<ľubovoľný priečinok>/`. */
+    /** Models can be pushed here over adb: `Android/data/<package>/files/import/`. */
     fun incoming(c: Context): File? = c.getExternalFilesDir("import")
 
-    // ---- katalóg a nainštalované modely ----
+    // ---- catalog and installed models ----
 
-    /** Modely, ktoré appka pozná (aj nenainštalované): v appke + z indexu repozitára (index má prednosť). */
+    /** Models the app knows (installed or not): bundled + from the repository index (the index wins). */
     fun catalog(c: Context): List<ModelManifest> {
         val bundled = c.assets.list(BUNDLED).orEmpty().filter { it.endsWith(".json") }.mapNotNull { name ->
             runCatching { ModelManifest.parse(c.assets.open("$BUNDLED/$name").bufferedReader().use { it.readText() }) }.getOrNull()
@@ -42,46 +42,46 @@ object ModelStore {
         return remote + bundled.filter { b -> remote.none { it.id == b.id } }
     }
 
-    /** Stiahnutý a overený priečinok [d] sa stane nainštalovaným modelom [m]. */
+    /** A downloaded and verified folder [d] becomes the installed model [m]. */
     @Synchronized
     fun adopt(c: Context, m: ModelManifest, d: File) {
         File(d, ModelManifest.FILE).writeText(m.raw)
         open.remove(m.id)?.release()
         val dst = dir(c, m.id)
         dst.deleteRecursively()
-        check(d.renameTo(dst)) { "presun do ${dst.name} zlyhal" }
+        check(d.renameTo(dst)) { "moving to ${dst.name} failed" }
         if (Prefs.activeModel(c) == null) Prefs.setActiveModel(c, m.id)
     }
 
-    /** Nainštalované modely (priečinok s `model.json` a všetkými súbormi v správnej veľkosti). */
+    /** Installed models (a folder with `model.json` and all files in the right size). */
     fun installed(c: Context): List<ModelManifest> {
         val known = catalog(c)
         return root(c).listFiles().orEmpty().filter { it.isDirectory && !it.name.endsWith(".part") && !it.name.endsWith(".download") }.mapNotNull { d ->
             runCatching { ModelManifest.parse(File(d, ModelManifest.FILE).readText()) }.getOrNull()
                 ?.takeIf { m -> m.id == d.name && m.files.all { File(d, it.name).length() == it.size } }
-                // Rovnaké súbory ako v katalógu appky: popis a texty z katalógu (môžu byť novšie, napr. preložené).
+                // Same files as in the catalog: take description and texts from the catalog (may be newer, e.g. translated).
                 ?.let { m -> known.firstOrNull { k -> k.id == m.id && k.version == m.version && k.files == m.files } ?: m }
         }.sortedBy { it.name }
     }
 
-    /** Telefón má čip, pre ktorý je model skompilovaný. */
+    /** The phone has the chip the model is compiled for (CPU models run everywhere). */
     fun deviceSupports(m: ModelManifest): Boolean {
         if (m.engine !in ENGINES) return false
-        if (m.accelerator == "cpu") return true // appka je len pre arm64, CPU model beží všade
+        if (m.accelerator == "cpu") return true // the app is arm64 only, CPU models run on any phone
         val soc = Build.SOC_MODEL.trim()
         if (m.soc.isNotEmpty() && soc !in m.soc) return false
         return runCatching { NpuCompatibilityChecker.GoogleTensor.isDeviceSupported() }.getOrDefault(false)
     }
 
-    /** Enginy, ktoré appka vie spustiť. */
+    /** Engines the app can run. */
     private val ENGINES = setOf(CanaryModel.ENGINE, WhisperModel.ENGINE, ParakeetModel.ENGINE)
 
-    /** Čip telefónu (na zobrazenie). */
-    fun soc(): String = Build.SOC_MODEL.trim().ifEmpty { "neznámy" }
+    /** The phone's chip (for display). */
+    fun soc(): String = Build.SOC_MODEL.trim().ifEmpty { "unknown" }
 
     /**
-     * Aktívny model: zvolený v nastaveniach, inak prvý nainštalovaný, ktorý na telefóne beží.
-     * [id] = model, ktorý si vyžiadala appka (Extras.MODEL); ak nie je nainštalovaný, null.
+     * The active model: the one chosen in settings, otherwise the first installed one that runs here.
+     * [id] = a model requested by the calling app (Extras.MODEL); null if it isn't installed.
      */
     fun activeManifest(c: Context, id: String? = null): ModelManifest? {
         val usable = installed(c).filter { deviceSupports(it) }
@@ -91,7 +91,7 @@ object ModelStore {
 
     private val open = mutableMapOf<String, SpeechModel>()
 
-    /** Aktívny model pripravený na prepis (inštancia sa drží, kým sa model nezmaže). */
+    /** The active model ready to transcribe (the instance is kept until the model is deleted). */
     @Synchronized
     fun active(c: Context, id: String? = null): SpeechModel? {
         val m = activeManifest(c, id) ?: return null
@@ -115,14 +115,14 @@ object ModelStore {
         dir(c, id).deleteRecursively()
     }
 
-    // ---- inštalácia ----
+    // ---- installation ----
 
-    /** Odkiaľ sa kopírujú súbory modelu: priečinok v telefóne alebo priečinok vybraný v systémovom výbere. */
+    /** Where model files are copied from: a folder on the phone or one picked in the system file picker. */
     interface Source {
         val label: String
         fun names(): Set<String>
         fun open(name: String): InputStream?
-        /** Po úspešnej inštalácii (adb priečinok sa zmaže, aby nezaberal 2,3 GB dvakrát). */
+        /** After a successful install (an adb folder is deleted so the model doesn't take space twice). */
         fun cleanUp() {}
     }
 
@@ -133,7 +133,7 @@ object ModelStore {
         override fun cleanUp() { if (deleteAfter) d.deleteRecursively() }
     }
 
-    /** Priečinok vybraný cez ACTION_OPEN_DOCUMENT_TREE. */
+    /** A folder picked with ACTION_OPEN_DOCUMENT_TREE. */
     class TreeSource(private val c: Context, private val tree: Uri) : Source {
         private val children: Map<String, Uri> by lazy {
             val parent = DocumentsContract.getTreeDocumentId(tree)
@@ -151,8 +151,8 @@ object ModelStore {
     }
 
     /**
-     * Ktorý model je v [src]: podľa `model.json`, ak ho priečinok má, inak podľa súborov modelu
-     * z katalógu (stačia veľké súbory, malé ako slovník doplní appka zo svojej kópie).
+     * Which model is in [src]: from its `model.json` if present, otherwise by matching the files of a
+     * catalog model (the large files are enough; small ones like the vocabulary come from the app).
      */
     fun identify(c: Context, src: Source): ModelManifest? {
         val names = src.names()
@@ -167,13 +167,13 @@ object ModelStore {
 
     private fun openFile(c: Context, src: Source, m: ModelManifest, name: String): InputStream =
         src.open(name) ?: runCatching { c.assets.open("$BUNDLED/${m.id}/$name") }.getOrNull()
-            ?: throw IllegalStateException("chýba súbor $name")
+            ?: throw IllegalStateException("missing file $name")
 
-    class Cancelled : RuntimeException("zrušené")
+    class Cancelled : RuntimeException("cancelled")
 
     /**
-     * Nainštaluje model [m] zo [src]. Pomalé (GB), volať mimo hlavného vlákna. [progress] dostáva
-     * skopírované a celkové bajty; [cancelled] sa kontroluje priebežne. Pri chybe ostane predošlá verzia.
+     * Installs model [m] from [src]. Slow (gigabytes), call off the main thread. [progress] gets copied
+     * and total bytes; [cancelled] is checked as it goes. On failure the previous version stays.
      */
     fun install(
         c: Context, src: Source, m: ModelManifest,
@@ -203,10 +203,10 @@ object ModelStore {
                         }
                     }
                 }
-                check(size == f.size) { "${f.name}: ${size} B, čakám ${f.size} B" }
+                check(size == f.size) { "${f.name}: ${size} B, expected ${f.size} B" }
                 if (verify) {
                     val hex = digest.digest().joinToString("") { "%02x".format(it) }
-                    check(hex == f.sha256) { "${f.name}: kontrolný súčet nesedí (poškodený alebo iný súbor)" }
+                    check(hex == f.sha256) { "${f.name}: checksum mismatch (damaged or different file)" }
                 }
             }
             File(part, ModelManifest.FILE).writeText(m.raw)
@@ -214,7 +214,7 @@ object ModelStore {
                 open.remove(m.id)?.release()
                 val dst = dir(c, m.id)
                 dst.deleteRecursively()
-                check(part.renameTo(dst)) { "presun do ${dst.name} zlyhal" }
+                check(part.renameTo(dst)) { "moving to ${dst.name} failed" }
             }
             src.cleanUp()
         } finally {
@@ -223,12 +223,12 @@ object ModelStore {
     }
 
     /**
-     * Pri štarte: modely nahrané cez adb do [incoming] (každý vo vlastnom priečinku, alebo priamo
-     * v ňom), a jednorazovo modely zo starého umiestnenia `files/canary` (verzia 0.1).
+     * At startup: models pushed over adb into [incoming] (directly or in a subfolder), and once the
+     * models from the old location `files/canary` (version 0.1).
      */
     fun installPending(c: Context, log: (String) -> Unit) {
         migrateLegacy(c, log)
-        val inc = incoming(c) ?: return log("úložisko na import nie je dostupné")
+        val inc = incoming(c) ?: return log("import storage is not available")
         log("import: ${inc.absolutePath} ${inc.list()?.toList()}")
         val dirs = listOf(inc) + inc.listFiles().orEmpty().filter { it.isDirectory }
         for (d in dirs) {
@@ -236,15 +236,15 @@ object ModelStore {
             val names = src.names()
             if (names.isEmpty() || names.all { File(d, it).isDirectory }) continue
             val m = runCatching { identify(c, src) }
-                .onFailure { log("${d.name}: model.json sa nedá prečítať: ${it.message}") }.getOrNull()
-            if (m == null) { log("${d.name}: nepoznám model zo súborov ${names.sorted()}"); continue }
-            log("inštalujem ${m.name} z ${d.name}")
+                .onFailure { log("${d.name}: can't read model.json: ${it.message}") }.getOrNull()
+            if (m == null) { log("${d.name}: no known model in files ${names.sorted()}"); continue }
+            log("installing ${m.name} from ${d.name}")
             runCatching { install(c, src, m) }
                 .onSuccess {
                     if (d == inc) (m.files.map { it.name } + ModelManifest.FILE).forEach { File(inc, it).delete() }
-                    log("${m.name} nainštalovaný")
+                    log("${m.name} installed")
                 }
-                .onFailure { log("${m.name}: inštalácia zlyhala: ${it.message}") }
+                .onFailure { log("${m.name}: installation failed: ${it.message}") }
         }
     }
 
@@ -261,7 +261,7 @@ object ModelStore {
                 c.assets.open("$BUNDLED/${m.id}/${f.name}").use { i -> File(dst, f.name).outputStream().use { i.copyTo(it) } }
             }
             File(dst, ModelManifest.FILE).writeText(m.raw)
-            log("${m.name} presunutý zo starého umiestnenia")
+            log("${m.name} moved from the old location")
         }
         old.deleteRecursively()
     }

@@ -22,7 +22,7 @@ class PieceSplitterTest {
         val rate = 100
         val pieces = mutableListOf<Pair<Int, Boolean>>()
         val s = PieceSplitter(sampleRate = rate) { pcm, last -> pieces += pcm.size to last }
-        // 40 s reči, 1 s ticha, potom ďalších 40 s reči.
+        // 40 s of speech, 1 s of silence, then another 40 s of speech.
         s.write(loud(40 * rate))
         s.write(ShortArray(rate))
         s.write(loud(40 * rate))
@@ -39,7 +39,7 @@ class PieceSplitterTest {
         val rate = 100
         val sizes = mutableListOf<Int>()
         val s = PieceSplitter(sampleRate = rate) { pcm, _ -> sizes += pcm.size }
-        repeat(300) { s.write(loud(rate)) } // 5 minút bez pauzy
+        repeat(300) { s.write(loud(rate)) } // 5 minutes without a pause
         s.finish()
         assertTrue(sizes.all { it <= 50 * rate })
         assertEquals(300 * rate, sizes.sum())

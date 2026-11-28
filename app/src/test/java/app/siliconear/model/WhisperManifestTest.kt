@@ -29,11 +29,11 @@ class WhisperManifestTest {
     fun autoSettingFallsBackForModelThatNeedsLanguage() {
         val auto = RequestResolver.Defaults(Languages.AUTO, null, true)
         assertEquals(Languages.AUTO, ok(whisper, null, d = auto).source)
-        // Canary jazyk rozpoznať nevie: jazyk telefónu
+        // Canary can't detect the language: the phone's language
         assertEquals("sk", ok(canary, null, d = auto).source)
-        // appka zadá jazyk: použije sa aj pri Whisperi
+        // the app gives a language: used for Whisper too
         assertEquals("de", ok(whisper, "de-DE", d = auto).source)
-        // preklad do angličtiny pri automatickom jazyku
+        // translation into English with automatic language
         assertEquals("en", ok(whisper, null, "en", d = auto).target)
     }
 }

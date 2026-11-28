@@ -19,14 +19,14 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Prepis Canary 1B v2 celý na TPU: enkóder → krížová pozornosť → výzva naraz → kroky dekodéra.
+ * Canary 1B v2 transcription fully on the TPU: encoder → cross-attention → prompt at once → decoder steps.
  *
- * Model sa načíta pri prvom použití ([preload]) a ostáva v pamäti [keepLoadedMs] po poslednom
- * použití, potom sa uvoľní (~1,5 GB RAM). Všetky modely bežia na jednom vlákne „siliconear-tpu“,
- * LiteRT tak nikdy nevolajú dve vlákna naraz.
+ * The model is loaded on first use ([preload]) and stays in memory for [keepLoadedMs] after the last
+ * use, then it is released (~1.5 GB RAM). All TPU models run on one thread, "siliconear-tpu",
+ * so LiteRT is never called from two threads at once.
  *
- * Rozmery sú pevné (tak sú modely skompilované, hodnoty sú v manifeste): úsek najviac
- * [ModelManifest.maxSamples], dekodér najviac `canary.maxTokens` tokenov vrátane výzvy.
+ * Shapes are fixed (that's how the models are compiled; values are in the manifest): a piece of at most
+ * [ModelManifest.maxSamples], the decoder at most `canary.maxTokens` tokens including the prompt.
  */
 class CanaryModel(
     context: Context,
@@ -38,11 +38,11 @@ class CanaryModel(
         const val ENGINE = "canary-v2"
         private const val NEG = -1e9f
 
-        /** Jedno vlákno pre TPU pre všetky modely. */
+        /** One thread for the TPU, shared by all models. */
         internal val tpu = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-tpu") }
         @Volatile var log: (String) -> Unit = {}
 
-        /** Do logcatu vždy, do denníka v appke, ak je otvorený. */
+        /** Always to logcat, and to the in-app log when it is open. */
         internal fun note(m: String) {
             android.util.Log.i("SiliconEar", m)
             log(m)
@@ -67,12 +67,12 @@ class CanaryModel(
         val env: Environment,
         val enc: CompiledModel, val cross: CompiledModel, val step: CompiledModel, val prefill: CompiledModel,
     ) {
-        val ei: List<TensorBuffer> = enc.createInputBuffers()    // príznaky, maska
-        val eo: List<TensorBuffer> = enc.createOutputBuffers()   // skryté stavy
+        val ei: List<TensorBuffer> = enc.createInputBuffers()    // features, mask
+        val eo: List<TensorBuffer> = enc.createOutputBuffers()   // hidden states
         val si: List<TensorBuffer> = step.createInputBuffers()   // token, pos, cache, cross_kv, enc_mask
-        val so: List<TensorBuffer> = step.createOutputBuffers()  // ďalší token, nová cache
-        val pi: List<TensorBuffer> = prefill.createInputBuffers()   // tokeny výzvy, cross_kv, enc_mask
-        val po: List<TensorBuffer> = prefill.createOutputBuffers()  // prvý token, cache
+        val so: List<TensorBuffer> = step.createOutputBuffers()  // next token, new cache
+        val pi: List<TensorBuffer> = prefill.createInputBuffers()   // prompt tokens, cross_kv, enc_mask
+        val po: List<TensorBuffer> = prefill.createOutputBuffers()  // first token, cache
 
         fun close() {
             (ei + eo + si + so + pi + po).forEach { runCatching { it.close() } }
@@ -84,7 +84,7 @@ class CanaryModel(
     private fun path(role: String) = File(dir, manifest.file(role).name)
 
     override fun preload(): Future<*> =
-        tpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: načítanie zlyhalo: ${it.message}") } }
+        tpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: loading failed: ${it.message}") } }
 
     override fun transcribe(pcm: ShortArray, request: SpeechModel.Request): Future<String> =
         tpu.submit<String> { run(pcm, request) }
@@ -112,14 +112,14 @@ class CanaryModel(
             throw t
         }
         loaded = l
-        note("${manifest.id}: modely načítané za ${SystemClock.elapsedRealtime() - t0} ms")
+        note("${manifest.id}: models loaded in ${SystemClock.elapsedRealtime() - t0} ms")
         scheduleUnload()
         return l
     }
 
     private fun scheduleUnload() {
         unload?.cancel(false)
-        unload = tpu.schedule({ note("${manifest.id}: modely uvoľnené po nečinnosti"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
+        unload = tpu.schedule({ note("${manifest.id}: models released after inactivity"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
     }
 
     private fun closeLoaded() {
@@ -129,7 +129,7 @@ class CanaryModel(
     }
 
     private fun run(pcm: ShortArray, request: SpeechModel.Request): String {
-        require(pcm.size <= manifest.maxSamples) { "úsek je dlhší ako model dovolí" }
+        require(pcm.size <= manifest.maxSamples) { "piece is longer than the model allows" }
         require(manifest.supports(request.source, request.target)) { "model nevie ${request.source} → ${request.target}" }
         if (pcm.isEmpty()) return ""
         val prompt = CanaryPrompt.build(manifest, request)
@@ -145,7 +145,7 @@ class CanaryModel(
         l.ei[1].writeInt(mask)
         l.enc.run(l.ei, l.eo)
         val t1 = SystemClock.elapsedRealtime()
-        // výstup enkódera -> krížová pozornosť -> vstup kroku aj výzvy (bez kopírovania cez Kotlin)
+        // encoder output -> cross-attention -> input of both step and prompt (no copy through Kotlin)
         l.cross.run(listOf(l.eo[0]), listOf(l.si[3]))
         l.si[4].writeFloat(encMask)
 
@@ -162,14 +162,14 @@ class CanaryModel(
             l.si[1].writeInt(intArrayOf(pos))
             l.step.run(listOf(l.si[0], l.si[1], cacheIn, l.si[3], l.si[4]), listOf(l.so[0], cacheOut))
             val tmp = cacheIn; cacheIn = cacheOut; cacheOut = tmp
-            // Prvý krok číta cache z výstupu výzvy; ďalej sa prehadzujú dva buffery kroku.
+            // The first step reads the cache from the prompt output; then two step buffers alternate.
             if (cacheOut === l.po[1]) cacheOut = l.si[2]
             tok = l.so[0].readInt()[0]
             pos++
         }
         val text = out.joinToString("") { vocab.getOrElse(it) { "" } }.replace('▁', ' ').replace(Regex("\\s+"), " ").trim()
         note("${manifest.id}: ${"%.1f".format(pcm.size / manifest.sampleRate.toFloat())} s ${request.source}→${request.target} " +
-            "za ${SystemClock.elapsedRealtime() - t0} ms (enkóder ${t1 - t0} ms, ${out.size} tokenov)")
+            "in ${SystemClock.elapsedRealtime() - t0} ms (encoder ${t1 - t0} ms, ${out.size} tokens)")
         scheduleUnload()
         return text
     }

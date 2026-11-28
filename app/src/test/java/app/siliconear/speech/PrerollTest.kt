@@ -11,11 +11,11 @@ class PrerollTest {
     @Test
     fun keepsOnlyLastSecondBeforeSpeech() {
         val p = Preroll(maxSamples = 1000)
-        // 5 s „ticha“ po 100 ms (hodnota = poradie rámca)
+        // 5 s of "silence" in 100 ms frames (value = frame number)
         for (i in 0 until 50) p.add(frame(100, i.toShort()))
         val kept = p.drain()
         assertEquals(1000, kept.sumOf { it.size })
-        // posledných 10 rámcov, v poradí
+        // the last 10 frames, in order
         assertEquals((40 until 50).map { it.toShort() }, kept.map { it[0] })
         assertEquals(4000L, p.dropped)
     }

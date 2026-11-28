@@ -24,7 +24,7 @@ class ModelManifestTest {
 
     @Test
     fun promptMatchesTranscriptionProcessor() {
-        // CanaryProcessor.apply_transcription_request(source_language="sk") v Transformers
+        // CanaryProcessor.apply_transcription_request(source_language="sk") in Transformers
         assertArrayEquals(intArrayOf(7, 4, 16, 167, 167, 5, 9, 11, 13), CanaryPrompt.build(canary, SpeechModel.Request("sk")))
         assertArrayEquals(intArrayOf(7, 4, 16, 167, 64, 6, 9, 11, 13), CanaryPrompt.build(canary, SpeechModel.Request("sk", "en", punctuation = false)))
     }
@@ -46,7 +46,7 @@ class ModelManifestTest {
         assertEquals("he", Languages.code("iw"))
         assertNull(Languages.code(" "))
         assertEquals("sk-SK", Languages.tag("sk"))
-        // Prvý požadovaný jazyk rozhoduje; nepodporovaný = null (appka dostane chybu jazyka).
+        // The first requested language decides; unsupported = null (the app gets a language error).
         assertEquals("de", Languages.resolve(listOf("de-AT"), "sk", canary))
         assertNull(Languages.resolve(listOf("ja-JP"), "sk", canary))
         assertEquals("sk", Languages.resolve(listOf(null), "sk", canary))

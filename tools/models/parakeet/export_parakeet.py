@@ -1,13 +1,13 @@
-"""Parakeet TDT (nvidia/parakeet-tdt-0.6b-v3) pre SiliconEar: enkóder na TPU, dekodér a joint na CPU.
+"""Parakeet TDT (nvidia/parakeet-tdt-0.6b-v3) for SiliconEar: encoder on the TPU, decoder and joint on the CPU.
 
-Modely (engine „parakeet-tdt“ v appke):
-  encoder.tflite  log-mel [1, 1000, 128] (10 s) + maska [1, 1000] -> projekcia enkódera [1, 125, 640]
-                  (na TPU sa kompiluje cez compile_g5.py z Hermesoid tools/canary-tpu)
-  decoder.tflite  token [1,1], h [2,1,640], c [2,1,640] -> výstup [1,640], nové h, c   (CPU)
-  joint.tflite    snímok enkódera [1,640], výstup dekodéra [1,640] -> token, index dĺžky  (CPU)
+Models (engine "parakeet-tdt" in the app):
+  encoder.tflite  log-mel [1, 1000, 128] (10 s) + mask [1, 1000] -> encoder projection [1, 125, 640]
+                  (compiled for the TPU with the Google Tensor SDK, see README)
+  decoder.tflite  token [1,1], state [2, L, 1, 640] -> [640 + 2·L·640]: output, then the new state   (CPU)
+  joint.tflite    encoder frame [1,640], decoder output [1,640] -> [token, duration index]   (CPU)
 
-Použitie (WSL, venv z Hermesoid tools/canary-tpu):
-  python export_parakeet.py <priečinok modelu HF> <výstup> [export] [check <zvuk>] [manifest]
+Usage (Python with torch, transformers, litert-torch, ai-edge-litert, librosa):
+  python export_parakeet.py <HF model folder> <output> [export [encoder]] [check <audio>] [manifest [encoder file]]
 """
 import json
 import os
@@ -18,19 +18,19 @@ import torch
 from transformers import ParakeetFeatureExtractor, ParakeetForTDT
 
 SRC, OUT = sys.argv[1], sys.argv[2]
-FRAMES = 1000   # 10 s po 10 ms
-ENC = 125       # po 8× podvzorkovaní
+FRAMES = 1000   # 10 s in 10 ms frames
+ENC = 125       # after 8× subsampling
 os.makedirs(OUT, exist_ok=True)
 
 model = ParakeetForTDT.from_pretrained(SRC, dtype=torch.float32).eval()
 fe = ParakeetFeatureExtractor.from_pretrained(SRC)
 cfg = model.config
-VOCAB = cfg.vocab_size            # 8193 (vrátane blank)
+VOCAB = cfg.vocab_size            # 8193 (including blank)
 BLANK = cfg.blank_token_id        # 8192
 DURATIONS = list(cfg.durations)   # [0, 1, 2, 3, 4]
 HID = cfg.decoder_hidden_size     # 640
 LAYERS = model.decoder.lstm.num_layers
-MAX_SYMBOLS = 10                  # najviac tokenov na jeden snímok (ochrana pred zacyklením)
+MAX_SYMBOLS = 10                  # at most this many tokens per frame (guards against loops)
 
 
 class Encoder(torch.nn.Module):
@@ -45,10 +45,10 @@ class Encoder(torch.nn.Module):
 
 
 class Decoder(torch.nn.Module):
-    """Jeden krok predikčnej siete (LSTM) pre posledný vydaný token.
+    """One step of the prediction network (LSTM) for the last emitted token.
 
-    Stav (h, c) je jeden tenzor [2, L, 1, H] a výstup jeden vektor [H + 2·L·H] = výstup siete,
-    potom nový stav: poradie výstupov v LiteRT tak nehrá rolu.
+    The state (h, c) is one tensor [2, L, 1, H] and the output one vector [H + 2·L·H] = network output,
+    then the new state: the order of outputs in LiteRT doesn't matter.
     """
 
     def __init__(self):
@@ -71,14 +71,14 @@ class Joint(torch.nn.Module):
         logits = self.j.head(self.j.activation(enc_t + dec))[0]  # [VOCAB + len(DURATIONS)]
         tok = torch.argmax(logits[:VOCAB])
         dur = torch.argmax(logits[VOCAB:])
-        return torch.stack([tok, dur]).to(torch.int32)          # [token, index dĺžky]
+        return torch.stack([tok, dur]).to(torch.int32)          # [token, duration index]
 
 
 enc_m, dec_m, joint_m = Encoder().eval(), Decoder().eval(), Joint().eval()
 
 
 def features(audio):
-    """Log-mel do pevných 1000 rámcov + maska platných rámcov (ako appka: LogMel.kt)."""
+    """Log-mel into fixed 1000 frames + mask of valid frames (like the app: LogMel.kt)."""
     f = fe(audio, sampling_rate=16000, return_tensors="np", return_attention_mask=True)
     x = f.input_features[0][:FRAMES]
     m = f.attention_mask[0][:FRAMES]
@@ -90,10 +90,10 @@ def features(audio):
 
 
 def decode(run_enc, run_dec, run_joint, audio):
-    """Greedy TDT ako ParakeetTDTGenerationMixin: blank posúva aspoň o 1 snímok, inak o predpovedanú dĺžku."""
+    """Greedy TDT like ParakeetTDTGenerationMixin: blank advances at least 1 frame, otherwise by the predicted duration."""
     feats, mask = features(audio)
     enc = run_enc(feats, mask)[0]                          # [125, 640]
-    valid = int(np.ceil(mask.sum() / 8))                   # platné snímky po podvzorkovaní
+    valid = int(np.ceil(mask.sum() / 8))                   # valid frames after subsampling
     valid = min(ENC, max(1, valid))
     state = np.zeros((2, LAYERS, 1, HID), np.float32)
 
@@ -195,7 +195,7 @@ def export(parts):
     litert_torch.convert(joint_m, (torch.randn(1, HID), torch.randn(1, HID))).export(os.path.join(OUT, "joint.tflite"))
     open(os.path.join(OUT, "vocab.txt"), "w", encoding="utf-8").write("\n".join(pieces()))
     np.asarray(fe.mel_filters if hasattr(fe, "mel_filters") else [], dtype=np.float32).tofile(os.path.join(OUT, "mel_filters.bin"))
-    print("hotovo:", sorted(os.listdir(OUT)))
+    print("done:", sorted(os.listdir(OUT)))
 
 
 def manifest(encoder_file):

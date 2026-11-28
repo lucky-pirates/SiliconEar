@@ -10,13 +10,13 @@ import android.os.SystemClock
 import app.siliconear.Prefs
 
 /**
- * Výber mikrofónu pre vlastné nahrávanie (podľa MicRouter z Hermesoidu).
+ * Microphone choice for the app's own recording (based on MicRouter from Hermesoid).
  *
- * [AUTO] = mikrofón vyberie systém (vstavaný, alebo drôtové/USB slúchadlá, keď sú pripojené).
- * Zvolený mikrofón používateľom má prednosť; keď práve nie je pripojený, platí automatika.
+ * [AUTO] = the system picks the microphone (built-in, or a wired/USB headset when connected).
+ * A microphone chosen by the user takes precedence; when it isn't connected, automatic applies.
  *
- * Mikrofón Bluetooth funguje len v „telefonickom“ režime (SCO), ktorý sa zapína len na čas
- * nahrávania; zvuk z neho má telefonickú kvalitu (16 kHz), čo na prepis stačí.
+ * A Bluetooth microphone only works in "call" mode (SCO), which is switched on only while recording;
+ * its audio is phone-call quality (16 kHz), which is enough for transcription.
  */
 object Microphones {
     const val AUTO = "auto"
@@ -25,7 +25,7 @@ object Microphones {
         val bluetooth get() = device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
     }
 
-    /** Čo sa naozaj použije pri nahrávaní. [device] null = podľa systému. */
+    /** What is actually used for recording. [device] null = up to the system. */
     data class Choice(val device: AudioDeviceInfo?, val bluetooth: Boolean, val label: String)
 
     private val TYPES = mapOf(
@@ -37,12 +37,12 @@ object Microphones {
         AudioDeviceInfo.TYPE_BLE_HEADSET to R.string.mic_ble,
     )
 
-    /** Umiestnenie vstavaného mikrofónu (adresa zariadenia na Pixeloch). */
+    /** Location of a built-in microphone (device address on Pixels). */
     private val PLACE = mapOf("bottom" to R.string.mic_bottom, "back" to R.string.mic_back, "top" to R.string.mic_top, "front" to R.string.mic_front)
 
     private fun audio(c: Context) = c.getSystemService(AudioManager::class.java)
 
-    /** Pripojené mikrofóny, ktoré sa dajú zvoliť. */
+    /** Connected microphones that can be chosen. */
     fun list(c: Context): List<Mic> =
         audio(c).getDevices(AudioManager.GET_DEVICES_INPUTS).mapNotNull { d ->
             val kind = TYPES[d.type]?.let { c.getString(it) } ?: return@mapNotNull null
@@ -52,11 +52,11 @@ object Microphones {
                 name.isNotEmpty() && name != android.os.Build.MODEL -> "$kind: $name"
                 else -> kind
             }
-            // Kľúč prežije odpojenie a pripojenie (id zariadenia sa mení, adresa a názov nie).
+            // The key survives disconnecting and reconnecting (the device id changes, address and name don't).
             Mic("${d.type}:${d.address.ifBlank { name }}", label, d)
         }.distinctBy { it.key }
 
-    /** Zvolený mikrofón, ak je pripojený; inak automatika. */
+    /** The chosen microphone if it is connected; otherwise automatic. */
     fun choose(c: Context, key: String = Prefs.microphone(c)): Choice {
         if (key == AUTO) return Choice(null, false, c.getString(R.string.mic_auto))
         val mic = list(c).firstOrNull { it.key == key } ?: return Choice(null, false, c.getString(R.string.mic_auto_missing))
@@ -64,8 +64,8 @@ object Microphones {
     }
 
     /**
-     * Pripraví mikrofón a zavolá [ready] (na hlavnom vlákne). Pri Bluetooth zapne telefonický režim
-     * a počká, kým sa spojenie nadviaže (najviac 2 s); ak sa nepodarí, nahrá sa automaticky.
+     * Prepares the microphone and calls [ready] (on the main thread). For Bluetooth it switches on call
+     * mode and waits for the link (at most 2 s); if that fails, recording uses automatic.
      */
     fun prepare(c: Context, choice: Choice, log: (String) -> Unit, ready: (Choice) -> Unit) {
         val main = Handler(Looper.getMainLooper())
@@ -76,7 +76,7 @@ object Microphones {
         }
         val fallback = Choice(null, false, c.getString(R.string.mic_auto))
         if (sco == null || !am.setCommunicationDevice(sco)) {
-            log("mikrofón Bluetooth sa nedá zapnúť, nahrávam automaticky")
+            log("Bluetooth microphone can't be switched on, recording automatically")
             main.post { ready(fallback) }
             return
         }
@@ -84,15 +84,15 @@ object Microphones {
         fun check() {
             val waited = SystemClock.elapsedRealtime() - started
             when {
-                am.communicationDevice?.id == sco.id && waited >= 300 -> { log("mikrofón: ${choice.label} (po $waited ms)"); ready(choice) }
-                waited >= 2_000 -> { log("mikrofón Bluetooth neodpovedá, nahrávam automaticky"); release(c); ready(fallback) }
+                am.communicationDevice?.id == sco.id && waited >= 300 -> { log("microphone: ${choice.label} (after $waited ms)"); ready(choice) }
+                waited >= 2_000 -> { log("Bluetooth microphone not responding, recording automatically"); release(c); ready(fallback) }
                 else -> main.postDelayed({ check() }, 100)
             }
         }
         main.post { check() }
     }
 
-    /** Vypne telefonický režim Bluetooth. Bezpečné volať vždy. */
+    /** Switches Bluetooth call mode off. Always safe to call. */
     fun release(c: Context) {
         runCatching { audio(c).clearCommunicationDevice() }
     }

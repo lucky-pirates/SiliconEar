@@ -10,7 +10,7 @@ class TextFixerTest {
         val f = TextFixer(corrections = listOf("pýtam psa" to "pýtam sa", "hermes oid" to "Hermesoid", "kava" to "káva"))
         assertEquals("Kto si? Pýtam sa, poznáš odpoveď?", f.apply("Kto si? Pýtam psa, poznáš odpoveď?"))
         assertEquals("Spusti Hermesoid.", f.apply("Spusti hermes oid."))
-        // celé slová: „kava“ v „kavarne“ ostane
+        // whole words: "kava" inside "kavarne" stays
         assertEquals("Káva v kavarne.", f.apply("Kava v kavarne."))
     }
 
@@ -25,9 +25,9 @@ class TextFixerTest {
     @Test
     fun dictionaryLeavesDifferentWordsAlone() {
         val f = TextFixer(dictionary = listOf("Tensor", "Hermesoid"))
-        // „tenor“ je iné slovo: krátke položky sa opravujú len pri rozdiele v diakritike či veľkosti písmen
+        // "tenor" is a different word: short entries are fixed only for differences in accents or case
         assertEquals("Spieva tenor.", f.apply("Spieva tenor."))
-        // dlhšia položka: jeden preklep sa opraví
+        // a longer entry: one typo is fixed
         assertEquals("Spusti Hermesoid.", f.apply("Spusti Hermezoid."))
         assertEquals("Hermes je boh.", f.apply("Hermes je boh."))
         assertEquals("", f.apply(""))

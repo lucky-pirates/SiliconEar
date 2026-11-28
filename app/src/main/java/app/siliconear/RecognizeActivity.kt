@@ -75,10 +75,10 @@ import app.siliconear.ui.MicButton
 import app.siliconear.ui.rememberSilenceCountdown
 
 /**
- * Okno na diktovanie pre appky, ktoré volajú `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`
- * (tlačidlo mikrofónu). Panel dole nad volajúcou appkou: počúva, ukazuje priebežný text a vráti
- * výsledok cez setResult alebo EXTRA_RESULTS_PENDINGINTENT. Prepis robí vlastná služba, extras
- * volajúcej appky (jazyk, [Extras]) idú do nej bez zmeny.
+ * Dictation dialog for apps that call `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`
+ * (a microphone button). A panel at the bottom over the calling app: listens, shows live text and returns
+ * the result via setResult or EXTRA_RESULTS_PENDINGINTENT. Transcription is done by SiliconEar's own
+ * service; the caller's extras (language, [Extras]) are passed to it unchanged.
  */
 class RecognizeActivity : ComponentActivity() {
 
@@ -88,14 +88,14 @@ class RecognizeActivity : ComponentActivity() {
     private var text by mutableStateOf("")
     private var message by mutableStateOf("")
     private var level by mutableFloatStateOf(0f)
-    /** Reč už začala; od [lastSpeechAt] (elapsedRealtime) je ticho – odpočet do konca počúvania. */
+    /** Speech has started; since [lastSpeechAt] (elapsedRealtime) it's silent – countdown to the end of listening. */
     private var heard by mutableStateOf(false)
     private var lastSpeechAt by mutableLongStateOf(0L)
-    /** Rovnaká dĺžka ticha, akú použije služba (appka, inak nastavenie). */
+    /** The same silence length the service uses (from the app, otherwise the setting). */
     private val silenceMs by lazy {
         intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, Prefs.silenceMs(this)).coerceIn(300L, 30_000L)
     }
-    /** Kód pre setResult, ak používateľ okno zavrie po chybe. */
+    /** Code for setResult if the user closes the dialog after an error. */
     private var failResult = Activity.RESULT_CANCELED
     private var finished = false
 
@@ -132,7 +132,7 @@ class RecognizeActivity : ComponentActivity() {
         listen()
     }
 
-    /** Jazyk reči a výstupu, ako ich služba použije (na zobrazenie). */
+    /** Spoken and output language as the service will use them (for display). */
     private fun describeLanguages(): String {
         val m = ModelStore.activeManifest(this) ?: return ""
         val r = RequestResolver.resolve(
@@ -148,7 +148,7 @@ class RecognizeActivity : ComponentActivity() {
 
     private fun listen() {
         text = ""; message = ""; level = 0f; heard = false; phase = Phase.Starting
-        // Extras volajúcej appky bez zmeny (jazyk, preklad, ticho), plus priebežné výsledky pre panel.
+        // The caller's extras unchanged (language, translation, silence), plus partial results for the panel.
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         intent.extras?.let { request.putExtras(it) }
         request.removeExtra(RecognizerIntent.EXTRA_RESULTS_PENDINGINTENT)
@@ -196,7 +196,7 @@ class RecognizeActivity : ComponentActivity() {
         phase = Phase.Failed
     }
 
-    /** Výsledok volajúcej appke: do PendingIntent, ak ho poslala, inak cez setResult. */
+    /** Result to the calling app: into its PendingIntent if it sent one, otherwise via setResult. */
     private fun deliver(results: ArrayList<String>, confidence: FloatArray?) {
         if (finished) return
         finished = true
@@ -224,7 +224,7 @@ class RecognizeActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Okno zmizlo (domov, iná appka): diktovanie sa ruší, mikrofón nemá bežať bez panela.
+        // The dialog is gone (home, another app): dictation is cancelled, the mic must not run without the panel.
         if (!isChangingConfigurations && !finished) dismiss()
     }
 

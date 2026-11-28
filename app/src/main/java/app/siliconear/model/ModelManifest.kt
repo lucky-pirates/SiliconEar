@@ -3,47 +3,47 @@ package app.siliconear.model
 import org.json.JSONObject
 
 /**
- * Popis modelu (`model.json` v priečinku modelu; tie isté súbory budú neskôr v repozitári modelov).
- * Appka podľa neho vie, ktoré súbory model potrebuje, na ktorom čipe beží, aké jazyky pozná
- * a ako sa mu zadá jazyk. Kód modelu ([engine]) je v appke, model je len dáta.
+ * Model description (`model.json` in the model folder and in the model repository).
+ * It tells the app which files the model needs, which chip it runs on, which languages it knows
+ * and how the language is passed to it. The model's code ([engine]) is in the app; a model is just data.
  */
 data class ModelManifest(
     val id: String,
     val name: String,
     val description: String,
     val version: String,
-    /** Implementácia v appke, ktorá model spúšťa (napr. „canary-v2“). */
+    /** The implementation in the app that runs the model (e.g. "canary-v2"). */
     val engine: String,
-    /** Čipy, pre ktoré sú modely skompilované (`Build.SOC_MODEL`); prázdne = akýkoľvek telefón. */
+    /** Chips the models are compiled for (`Build.SOC_MODEL`); empty = any phone. */
     val soc: List<String>,
-    /** Kde model beží: „npu“ (skompilovaný pre [soc]) alebo „cpu“ (akýkoľvek arm64 telefón). */
+    /** Where the model runs: "npu" (compiled for [soc]) or "cpu" (any arm64 phone). */
     val accelerator: String,
-    /** Či treba zadať jazyk reči, či ho model vie rozpoznať sám, alebo ho rozpoznáva vždy. */
+    /** Whether the spoken language must be given, can be detected by the model, or is always detected. */
     val languageMode: LanguageMode,
     val license: String,
     val attribution: String,
     val sampleRate: Int,
-    /** Najdlhší úsek zvuku, ktorý model prepíše naraz. */
+    /** The longest piece of audio the model transcribes at once. */
     val maxSamples: Int,
-    /** Úsek sa strihá najskôr po toľkých vzorkách (null = podľa appky, 6 s). */
+    /** A piece is cut no earlier than after this many samples (null = app default, 6 s). */
     val minPieceSamples: Int? = null,
     val files: List<ModelFile>,
-    /** Kód jazyka ISO 639-1 → hodnota pre model (pri Canary ID tokenu). */
+    /** ISO 639-1 language code → value for the model (for Canary the token id). */
     val languages: Map<String, Int>,
-    /** Preklad cez jeden jazyk (Canary: z angličtiny do všetkých a zo všetkých do angličtiny); null = bez prekladu. */
+    /** Translation through one language (Canary: from English into all and from all into English); null = none. */
     val translationPivot: String?,
-    /** Preklad len do týchto jazykov (Whisper: do angličtiny). */
+    /** Translation only into these languages (Whisper: into English). */
     val translationInto: List<String>,
-    /** Nastavenia pre [engine] (pri Canary výzva a tokeny). */
+    /** Settings for the [engine] (for Canary the prompt and tokens). */
     val engineConfig: JSONObject,
     val raw: String,
 ) {
     enum class LanguageMode {
-        /** Jazyk reči treba zadať (Canary). */
+        /** The spoken language must be given (Canary). */
         REQUIRED,
-        /** Jazyk sa dá zadať, alebo ho model rozpozná sám (Whisper). */
+        /** The language can be given, or the model detects it (Whisper). */
         OPTIONAL,
-        /** Model jazyk vždy rozpozná sám, zadať sa nedá (Parakeet). */
+        /** The model always detects the language itself; it can't be given (Parakeet). */
         AUTO,
     }
 
@@ -56,8 +56,8 @@ data class ModelManifest(
     fun file(role: String): ModelFile = files.first { it.role == role }
 
     /**
-     * Do ktorých jazykov vie model výstup z [source] (prvý je vždy [source] = len prepis).
-     * [source] môže byť [Languages.AUTO], ak model jazyk rozpozná sám.
+     * Which output languages the model supports for [source] (the first is always [source] = transcription).
+     * [source] may be [Languages.AUTO] when the model detects the language.
      */
     fun targets(source: String): List<String> {
         if (source == Languages.AUTO) {
@@ -73,7 +73,7 @@ data class ModelManifest(
 
     fun supports(source: String, target: String) = target in targets(source)
 
-    /** Čo ponúknuť ako jazyk reči: „automaticky“ (ak model vie rozpoznať jazyk) a jeho jazyky. */
+    /** What to offer as the spoken language: "automatic" (if the model detects languages) and its languages. */
     fun sourceChoices(): List<String> =
         (if (canDetectLanguage) listOf(Languages.AUTO) else emptyList()) +
             (if (languageMode == LanguageMode.AUTO) emptyList() else languages.keys.sortedBy { Languages.name(it) })
@@ -82,7 +82,7 @@ data class ModelManifest(
         const val FILE = "model.json"
         const val FORMAT = 1
 
-        /** Text v jazyku telefónu: buď reťazec, alebo objekt {"en": …, "sk": …} (inak angličtina). */
+        /** Text in the phone's language: a string, or an object {"en": …, "sk": …} (falls back to English). */
         private fun localized(o: JSONObject, key: String): String {
             val m = o.optJSONObject(key) ?: return o.optString(key)
             return m.optString(java.util.Locale.getDefault().language).ifEmpty { m.optString("en") }
@@ -91,18 +91,18 @@ data class ModelManifest(
         fun parse(json: String): ModelManifest {
             val o = JSONObject(json)
             val format = o.optInt("format", 1)
-            require(format <= FORMAT) { "model vyžaduje novšiu verziu appky (formát $format)" }
+            require(format <= FORMAT) { "model needs a newer app version (format $format)" }
             val files = o.getJSONArray("files").let { a ->
                 List(a.length()) { i ->
                     val f = a.getJSONObject(i)
                     val name = f.getString("name")
-                    require(name.isNotBlank() && '/' !in name && '\\' !in name && name != "." && name != "..") { "neplatný názov súboru: $name" }
+                    require(name.isNotBlank() && '/' !in name && '\\' !in name && name != "." && name != "..") { "invalid file name: $name" }
                     ModelFile(f.getString("role"), name, f.getLong("size"), f.getString("sha256").lowercase(), f.optString("url").ifBlank { null })
                 }
             }
             val langs = o.getJSONObject("languages").let { l -> l.keys().asSequence().associateWith { l.getInt(it) } }
             val id = o.getString("id")
-            require(Regex("[a-z0-9][a-z0-9._-]{0,63}").matches(id)) { "neplatné id modelu: $id" }
+            require(Regex("[a-z0-9][a-z0-9._-]{0,63}").matches(id)) { "invalid model id: $id" }
             return ModelManifest(
                 id = id,
                 name = o.getString("name"),

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hlasová klávesnica: subtyp „voice“ nájdu klávesnice, ktoré pri ťuknutí na mikrofón prepínajú
-     na hlasový vstup (InputMethodManager.getShortcutInputMethodsAndSubtypes). Nie je pomocná
-     (isAuxiliary=false), aby bola aj v bežnom prepínači klávesníc. -->
+<!-- Voice keyboard: the "voice" subtype is found by keyboards that switch to voice input from their
+     microphone key (InputMethodManager.getShortcutInputMethodsAndSubtypes). Not auxiliary
+     (isAuxiliary=false), so it also appears in the normal keyboard switcher. -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="app.siliconear.MainActivity"
     android:supportsSwitchingToNextInputMethod="true">

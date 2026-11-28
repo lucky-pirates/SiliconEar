@@ -5,14 +5,14 @@ import app.siliconear.model.ModelManifest
 import app.siliconear.model.SpeechModel
 
 /**
- * Z čoho sa skladá požiadavka na prepis: extras volajúcej appky majú prednosť pred nastaveniami.
+ * What a transcription request is made of: the calling app's extras take precedence over the settings.
  *
- * - Appka pošle jazyk reči (EXTRA_LANGUAGE): použije sa; výstup je rovnaký, ak nepošle
- *   [Extras.TARGET_LANGUAGE] (preklad z nastavení sa na jej požiadavku nevzťahuje).
- * - Appka jazyk nepošle: jazyk reči aj výstup podľa nastavení SiliconEar.
- * - Jazyk alebo preklad, ktorý model nevie, je chyba (appka nedostane potichu iný jazyk).
+ * - The app sends the spoken language (EXTRA_LANGUAGE): it is used; the output is the same unless it sends
+ *   [Extras.TARGET_LANGUAGE] (translation from the settings doesn't apply to its request).
+ * - The app sends no language: spoken and output language follow SiliconEar's settings.
+ * - A language or translation the model can't do is an error (the app doesn't silently get another language).
  *
- * Bez závislosti na Androide.
+ * No Android dependency.
  */
 object RequestResolver {
     data class Defaults(val source: String, val target: String?, val punctuation: Boolean)
@@ -31,22 +31,22 @@ object RequestResolver {
         deviceLanguage: String = java.util.Locale.getDefault().language,
     ): Result {
         val asked = Languages.code(language)?.takeIf { it != Languages.AUTO }
-        if (asked != null && asked !in model.languages) return Result.Unsupported("${model.name} nepozná jazyk $language")
+        if (asked != null && asked !in model.languages) return Result.Unsupported("${model.name} doesn't know language $language")
         val source = when {
-            // Model jazyk vždy rozpozná sám (Parakeet): zadaný jazyk len overí, že ho pozná.
+            // The model always detects the language (Parakeet): a given language only checks that it is known.
             model.languageMode == ModelManifest.LanguageMode.AUTO -> Languages.AUTO
             asked != null -> asked
             defaults.source == Languages.AUTO && model.canDetectLanguage -> Languages.AUTO
             defaults.source in model.languages -> defaults.source
             model.canDetectLanguage -> Languages.AUTO
-            // Model potrebuje jazyk a nastavenie nesedí: jazyk telefónu, inak prvý, ktorý model vie.
+            // The model needs a language and the setting doesn't fit: the phone's language, else the first the model knows.
             deviceLanguage in model.languages -> deviceLanguage
-            else -> model.languages.keys.firstOrNull() ?: return Result.Unsupported("model nemá jazyky")
+            else -> model.languages.keys.firstOrNull() ?: return Result.Unsupported("model has no languages")
         }
         val askedTarget = Languages.code(targetLanguage)
         val target = when {
             askedTarget != null -> askedTarget.takeIf { it == source || model.supports(source, it) }
-                ?: return Result.Unsupported("${model.name} nevie preložiť $source → $askedTarget")
+                ?: return Result.Unsupported("${model.name} can't translate $source → $askedTarget")
             asked != null -> source
             else -> defaults.target?.takeIf { model.supports(source, it) } ?: source
         }
