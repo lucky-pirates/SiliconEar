@@ -114,7 +114,16 @@ class ModelsActivity : ComponentActivity() {
                 }
             }
             if (requirements) Card(Modifier.fillMaxWidth().bringIntoViewRequester(requirementsView)) {
-                Text(stringResource(R.string.models_requirements), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
+                Column(Modifier.padding(14.dp)) {
+                    Text(stringResource(R.string.models_requirements), style = MaterialTheme.typography.bodyMedium)
+                    // link to the export scripts and the manifest format in the app's repository
+                    TextButton(onClick = {
+                        runCatching {
+                            c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/lucky-pirates/SiliconEar/tree/main/tools/models")))
+                        }
+                    }) { Text("github.com/lucky-pirates/SiliconEar › tools/models") }
+                }
             }
         }
     }
