@@ -168,8 +168,8 @@ private fun Settings() {
             Text(stringResource(R.string.about_app), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = { openUrl(c, "https://github.com/lucky-pirates/SiliconEar") }) { Text("GitHub") }
                 TextButton(onClick = { openUrl(c, "https://www.lucky-pirates.com") }) { Text("lucky-pirates.com") }
+                TextButton(onClick = { openUrl(c, "https://github.com/lucky-pirates/SiliconEar") }) { Text("GitHub") }
             }
         }
     }
