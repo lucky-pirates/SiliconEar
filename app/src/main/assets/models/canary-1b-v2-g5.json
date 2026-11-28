@@ -11,7 +11,7 @@
   "soc": ["Tensor G5"],
   "runtime": "litert-2.3.0",
   "license": "CC-BY-4.0",
-  "attribution": "NVIDIA Canary 1B v2 (nvidia/canary-1b-v2), licencia CC-BY-4.0",
+  "attribution": "NVIDIA Canary 1B v2 (nvidia/canary-1b-v2), CC-BY-4.0",
   "sampleRate": 16000,
   "maxSamples": 159840,
   "files": [

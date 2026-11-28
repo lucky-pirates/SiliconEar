@@ -11,7 +11,7 @@
     <string name="phone_model_none">none – install a model below</string>
     <string name="sec_models">Models</string>
     <string name="models_import">Import model from folder…</string>
-    <string name="models_import_hint">Pick the folder with the model files (e.g. encoder.tflite, cross.tflite, step.tflite, prefill.tflite). The files are copied into the app and verified; you can delete the folder afterwards.</string>
+    <string name="models_import_hint">Import any model from a folder on the phone. The files are copied into the app and verified; you can delete the folder afterwards.</string>
     <string name="model_unsupported">Doesn\'t run on this phone (needs %1$s)</string>
     <string name="model_active">Active · %1$s · %2$d languages</string>
     <string name="model_installed">Installed · %1$s</string>
@@ -177,4 +177,19 @@
     <string name="fix_empty">Nothing here yet.</string>
     <string name="action_add">Add</string>
     <string name="action_edit">Edit</string>
+    <string name="models_active_badge">ACTIVE</string>
+    <string name="models_add">Add model</string>
+    <string name="models_add_title">Add a model</string>
+    <string name="models_available">From the SiliconEar repository</string>
+    <string name="models_repo_info">The models offered here come from one repository: %1$s. They were converted from the original models for this app; each keeps the attribution and license of its original.</string>
+    <string name="models_none_available">All models from the repository are installed. Tap Refresh list to look for new ones.</string>
+    <string name="models_own">Your own model</string>
+    <string name="models_installed_none">No model installed yet. Add one with the button below.</string>
+    <string name="models_requirements_title">Requirements</string>
+    <string name="models_requirements">A model is a folder with model.json and the files it lists.\n\n• model.json – the manifest: id, name, engine, accelerator (\"npu\" or \"cpu\"), target chip (soc), languages, and every file with its role, size and SHA-256. The files are checked against it.\n• Model files are LiteRT models (.tflite) plus small data files (vocab.txt, mel_filters.bin).\n• Supported engines: canary-v2 (NVIDIA Canary), parakeet-tdt (NVIDIA Parakeet TDT), whisper (OpenAI Whisper). Other architectures need support in the app.\n• TPU models must be compiled ahead of time for Google Tensor G5 (LiteRT 2.3, Google Tensor SDK) and run only on that chip.\n• CPU models are plain LiteRT models and run on any arm64 phone.\n• Input shapes are fixed: the piece length (maxSamples) and other sizes are in the manifest.\n\nThe export scripts and the manifest format are described in the app\'s repository (tools/models).</string>
+    <string name="model_license">License: %1$s</string>
+    <string name="model_languages">%1$d languages</string>
+    <string name="model_detects_language">detects language</string>
+    <string name="model_details">Details</string>
+    <string name="model_license_from">License %1$s · original model %2$s</string>
 </resources>

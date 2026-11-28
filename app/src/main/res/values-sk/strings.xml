@@ -10,7 +10,7 @@
     <string name="phone_model_none">žiadny – nainštaluj model nižšie</string>
     <string name="sec_models">Modely</string>
     <string name="models_import">Importovať model z priečinka…</string>
-    <string name="models_import_hint">Vyber priečinok so súbormi modelu (napr. encoder.tflite, cross.tflite, step.tflite, prefill.tflite). Súbory sa skopírujú do appky a overia; priečinok potom môžeš zmazať.</string>
+    <string name="models_import_hint">Nahraj ľubovoľný model z priečinka v telefóne. Súbory sa skopírujú do appky a overia; priečinok potom môžeš zmazať.</string>
     <string name="model_unsupported">Nebeží na tomto telefóne (potrebuje %1$s)</string>
     <string name="model_active">Aktívny · %1$s · %2$d jazykov</string>
     <string name="model_installed">Nainštalovaný · %1$s</string>
@@ -176,4 +176,19 @@
     <string name="fix_empty">Zatiaľ nič.</string>
     <string name="action_add">Pridať</string>
     <string name="action_edit">Upraviť</string>
+    <string name="models_active_badge">AKTÍVNY</string>
+    <string name="models_add">Pridať model</string>
+    <string name="models_add_title">Pridať model</string>
+    <string name="models_available">Z repozitára SiliconEar</string>
+    <string name="models_repo_info">Ponúkané modely sú z jedného repozitára: %1$s. Sú prevedené z pôvodných modelov pre túto appku; každý má atribúciu a licenciu svojho originálu.</string>
+    <string name="models_none_available">Všetky modely z repozitára sú nainštalované. Ťukni na Obnoviť zoznam a pozri, či nepribudli nové.</string>
+    <string name="models_own">Vlastný model</string>
+    <string name="models_installed_none">Zatiaľ nie je nainštalovaný žiadny model. Pridaj ho tlačidlom nižšie.</string>
+    <string name="models_requirements_title">Požiadavky</string>
+    <string name="models_requirements">Model je priečinok s model.json a súbormi, ktoré uvádza.\n\n• model.json – manifest: id, názov, engine, akcelerátor („npu“ alebo „cpu“), cieľový čip (soc), jazyky a každý súbor s úlohou, veľkosťou a SHA-256. Súbory sa podľa neho overia.\n• Súbory modelu sú modely LiteRT (.tflite) a malé dátové súbory (vocab.txt, mel_filters.bin).\n• Podporované enginy: canary-v2 (NVIDIA Canary), parakeet-tdt (NVIDIA Parakeet TDT), whisper (OpenAI Whisper). Iné architektúry potrebujú podporu v appke.\n• TPU modely musia byť vopred skompilované pre Google Tensor G5 (LiteRT 2.3, Google Tensor SDK) a bežia len na tomto čipe.\n• CPU modely sú bežné modely LiteRT a bežia na každom telefóne arm64.\n• Rozmery vstupu sú pevné: dĺžka úseku (maxSamples) a ďalšie rozmery sú v manifeste.\n\nExportné skripty a formát manifestu sú opísané v repozitári appky (tools/models).</string>
+    <string name="model_license">Licencia: %1$s</string>
+    <string name="model_languages">%1$d jazykov</string>
+    <string name="model_detects_language">jazyk rozpozná sám</string>
+    <string name="model_details">Podrobnosti</string>
+    <string name="model_license_from">Licencia %1$s · pôvodný model %2$s</string>
 </resources>

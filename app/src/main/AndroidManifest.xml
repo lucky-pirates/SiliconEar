@@ -81,6 +81,10 @@
         </service>
 
         <activity
+            android:name=".ModelsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".FixesActivity"
             android:exported="false" />
 

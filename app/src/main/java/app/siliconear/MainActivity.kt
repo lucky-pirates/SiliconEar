@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,7 +66,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.siliconear.model.Languages
 import app.siliconear.model.ModelManifest
 import app.siliconear.model.Downloads
-import app.siliconear.model.ModelRepo
 import app.siliconear.model.ModelStore
 import app.siliconear.speech.Microphones
 
@@ -80,8 +80,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-private fun gb(bytes: Long) = if (bytes >= 1e9) "%.1f GB".format(bytes / 1e9) else "%d MB".format(bytes / 1_000_000)
 
 /** Calls [onResume] when returning to the app (e.g. from the system settings). */
 @Composable
@@ -102,11 +100,7 @@ private fun Settings() {
     var rev by remember { mutableStateOf(0) }
     OnResume { rev++ }
     val installed = remember(revision) { ModelStore.installed(c) }
-    val catalog = remember(revision) { ModelStore.catalog(c) }
     val active = remember(revision, rev) { ModelStore.activeManifest(c) }
-    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) Installer.install(c, ModelStore.TreeSource(c, uri))
-    }
 
     Column(
         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -120,28 +114,16 @@ private fun Settings() {
             )
         }
 
-        Group(stringResource(R.string.sec_models), help = stringResource(R.string.models_import_hint)) {
-            val all = installed + catalog.filter { k -> installed.none { it.id == k.id } }
-            for (m in all) ModelRow(m, installed = installed.any { it.id == m.id }, active = m.id == active?.id) { rev++ }
+        Group(stringResource(R.string.sec_models)) {
+            if (installed.isEmpty()) Text(stringResource(R.string.models_installed_none), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (m in installed) InstalledModelCard(m, active = m.id == active?.id) { rev++ }
+            }
             InstallProgress(install)
             DownloadProgress()
-            var refreshMsg by remember { mutableStateOf<String?>(null) }
-            refreshMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
-                    refreshMsg = null
-                    Thread {
-                        val msg = runCatching { ModelRepo.refresh(c) }.fold(
-                            { c.getString(R.string.models_refresh_done, it) },
-                            { c.getString(R.string.models_refresh_failed, it.message ?: it.javaClass.simpleName) },
-                        )
-                        refreshMsg = msg
-                        Installer.revision.value++
-                    }.start()
-                }) { Text(stringResource(R.string.models_refresh)) }
-                TextButton(onClick = { pickFolder.launch(null) }, enabled = install !is Installer.State.Running) {
-                    Text(stringResource(R.string.action_install_folder))
-                }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+                Button(onClick = { c.startActivity(Intent(c, ModelsActivity::class.java)) }) { Text(stringResource(R.string.models_add)) }
             }
             HorizontalDivider()
             val keep = remember(rev) { Prefs.keepLoadedMinutes(c) }
@@ -169,7 +151,7 @@ private fun Settings() {
         if (active != null) Group(stringResource(R.string.sec_tools)) { ToolRows() }
 
         Text(
-            (active?.attribution?.let { "$it\n" } ?: "") + stringResource(R.string.about_app),
+            stringResource(R.string.about_app),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
         )
@@ -218,119 +200,6 @@ private fun HelpIcon(title: String, text: String) {
         text = { Text(text) },
         confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_ok)) } },
     )
-}
-
-@Composable
-private fun ModelRow(m: ModelManifest, installed: Boolean, active: Boolean, changed: () -> Unit) {
-    val c = LocalContext.current
-    val runs = remember(m.id) { ModelStore.deviceSupports(m) }
-    var menu by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    val where = stringResource(if (m.accelerator == "cpu") R.string.model_runs_cpu else R.string.model_runs_npu)
-    val status = when {
-        !runs -> stringResource(R.string.model_unsupported, m.soc.joinToString())
-        active -> stringResource(R.string.model_active, gb(m.totalSize), m.languages.size)
-        installed -> stringResource(R.string.model_installed, gb(m.totalSize))
-        else -> stringResource(R.string.model_not_installed, gb(m.totalSize))
-    }
-    val dl by Downloads.state.collectAsState()
-    var askMetered by remember { mutableStateOf(false) }
-    var noSpace by remember { mutableStateOf<String?>(null) }
-    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun download() {
-        val (need, free) = Downloads.space(c, m)
-        if (free < need) { noSpace = c.getString(R.string.dl_no_space, gb(need), gb(free)); return }
-        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        DownloadService.start(c, m.id)
-    }
-    SettingRow("${m.name} · $where", help = m.description, subtitle = noSpace ?: status) {
-        if (!installed && runs && !(dl is Downloads.State.Running && (dl as Downloads.State.Running).id == m.id)) {
-            val partial = remember(dl) { Downloads.downloaded(c, m) > 0 }
-            TextButton(onClick = { if (Downloads.metered(c)) askMetered = true else download() }, enabled = !Downloads.busy) {
-                Text(stringResource(if (partial) R.string.dl_resume else R.string.dl_download))
-            }
-        }
-        if (installed) Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.more), modifier = Modifier.size(20.dp))
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (!active && runs) DropdownMenuItem(text = { Text(stringResource(R.string.action_use)) },
-                    onClick = { menu = false; Prefs.setActiveModel(c, m.id); changed() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.model_delete)) },
-                    enabled = !Installer.busy, onClick = { menu = false; confirmDelete = true })
-            }
-        }
-    }
-    if (askMetered) AlertDialog(
-        onDismissRequest = { askMetered = false },
-        title = { Text(stringResource(R.string.dl_metered_title)) },
-        text = { Text(stringResource(R.string.dl_metered_text, m.name, gb(m.totalSize - Downloads.downloaded(c, m)))) },
-        confirmButton = { TextButton(onClick = { askMetered = false; download() }) { Text(stringResource(R.string.dl_download)) } },
-        dismissButton = { TextButton(onClick = { askMetered = false }) { Text(stringResource(R.string.action_cancel)) } },
-    )
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text(m.name) },
-        text = { Text(stringResource(R.string.model_delete_confirm, gb(m.totalSize))) },
-        confirmButton = {
-            TextButton(onClick = { ModelStore.remove(c, m.id); confirmDelete = false; Installer.revision.value++ }) {
-                Text(stringResource(R.string.model_delete), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_no)) } },
-    )
-}
-
-@Composable
-private fun DownloadProgress() {
-    val s by Downloads.state.collectAsState()
-    when (val d = s) {
-        is Downloads.State.Running -> Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-            Text(
-                stringResource(R.string.dl_title, d.name) + "  " +
-                    if (d.verifying) stringResource(R.string.dl_verifying) else stringResource(R.string.dl_progress, gb(d.done), gb(d.total)),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator(progress = { if (d.total > 0) d.done.toFloat() / d.total else 0f }, modifier = Modifier.weight(1f))
-                TextButton(onClick = { Downloads.cancel() }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        }
-        is Downloads.State.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.dl_error, d.message), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { Downloads.dismiss() }) { Text(stringResource(R.string.action_ok)) }
-        }
-        is Downloads.State.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.dl_done, d.name), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary)
-            TextButton(onClick = { Downloads.dismiss() }) { Text(stringResource(R.string.action_ok)) }
-        }
-        Downloads.State.Idle -> {}
-    }
-}
-
-@Composable
-private fun InstallProgress(s: Installer.State) {
-    when (s) {
-        is Installer.State.Running -> Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-            Text(if (s.total > 0) "${s.label}: ${gb(s.done)} / ${gb(s.total)}" else s.label, style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (s.total > 0) LinearProgressIndicator(progress = { s.done.toFloat() / s.total }, modifier = Modifier.weight(1f))
-                else LinearProgressIndicator(Modifier.weight(1f))
-                if (s.total > 0) TextButton(onClick = { Installer.cancel() }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        }
-        is Installer.State.Finished -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(s.message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = if (s.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            TextButton(onClick = { Installer.dismiss() }) { Text(stringResource(R.string.action_ok)) }
-        }
-        Installer.State.Idle -> {}
-    }
 }
 
 @Composable
