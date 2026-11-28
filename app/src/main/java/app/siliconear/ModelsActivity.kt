@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,6 +63,9 @@ class ModelsActivity : ComponentActivity() {
         var refreshMsg by remember { mutableStateOf<String?>(null) }
         var refreshing by remember { mutableStateOf(false) }
         var requirements by remember { mutableStateOf(false) }
+        // The expanded requirements are below the fold: scroll them into view so the tap visibly does something.
+        val requirementsView = remember { BringIntoViewRequester() }
+        LaunchedEffect(requirements) { if (requirements) { delay(50); requirementsView.bringIntoView() } }
         val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
             if (uri != null) Installer.install(c, ModelStore.TreeSource(c, uri))
         }
@@ -106,7 +113,7 @@ class ModelsActivity : ComponentActivity() {
                     Text(stringResource(R.string.models_requirements_title) + if (requirements) "  ▴" else "  ▾")
                 }
             }
-            if (requirements) Card(Modifier.fillMaxWidth()) {
+            if (requirements) Card(Modifier.fillMaxWidth().bringIntoViewRequester(requirementsView)) {
                 Text(stringResource(R.string.models_requirements), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
             }
         }

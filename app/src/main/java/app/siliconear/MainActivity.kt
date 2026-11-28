@@ -107,7 +107,15 @@ private fun Settings() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-            Text("SiliconEar", style = MaterialTheme.typography.headlineSmall)
+            val version = remember { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull().orEmpty() }
+            // app name with the version in small type right after it
+            Row {
+                Text("SiliconEar", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.alignByBaseline())
+                if (version.isNotEmpty()) Text(
+                    " $version", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
             Text(
                 "${Build.MODEL} · ${ModelStore.soc()}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
