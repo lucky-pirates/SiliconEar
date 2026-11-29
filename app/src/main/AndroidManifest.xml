@@ -16,6 +16,14 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- The calling apps. The system binds the recognition service, not the caller, so Android
+             doesn't make the caller visible to us. RecognitionService then can't resolve the caller's
+             package when it checks its RECORD_AUDIO permission and refuses with ERROR_INSUFFICIENT_PERMISSIONS
+             (seen after every SiliconEar update, until the caller had opened one of our activities). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

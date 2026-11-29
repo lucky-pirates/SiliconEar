@@ -61,6 +61,11 @@ class SiliconEarRecognitionService : RecognitionService() {
         log("recognition: ${model.manifest.id} ${request.source}→${request.target}" + if (stream != null) ", audio from the app" else "")
 
         if (stream != null) {
+            // The caller records, we don't touch the microphone. Creating the attribution context tells
+            // RecognitionService that the service handles data delivery itself; otherwise it checks
+            // RECORD_AUDIO for the whole chain including SiliconEar, which fails whenever SiliconEar is in the
+            // background (the usual case) and the caller gets ERROR_INSUFFICIENT_PERMISSIONS.
+            createContext(ContextParams.Builder().setNextAttributionSource(callback.callingAttributionSource).build())
             val input = runCatching {
                 AudioInput.Stream(
                     stream,
