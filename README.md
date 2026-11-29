@@ -45,6 +45,23 @@ Canary and Parakeet: CC-BY-4.0, OpenAI Whisper: MIT). See [NOTICE](NOTICE).
 - Android 14 or newer, arm64.
 - TPU models: a phone with Google Tensor G5 (Pixel 10 series). CPU models run on any arm64 phone.
 
+## How speech detection works
+
+> In [`SpeechGate.kt`](app/src/main/java/app/siliconear/speech/SpeechGate.kt), per 100 ms frame:
+>
+> - **Low tones ignored**: loudness is measured after a 250 Hz high-pass filter, so car, engine and
+>   wind rumble don't mask normal speech. The filter only drives detection; the model gets the
+>   unchanged audio.
+> - **Adaptive threshold**: background noise is the quietest frame of the last 3 s (there are always
+>   gaps between words) and rises slowly, so continuous speech doesn't push it up. Speech must start
+>   8 dB above the noise, then 5 dB is enough to keep counting as speech; never below −48 dBFS.
+> - **Leading silence** is dropped except for the last second, so the first word isn't clipped.
+> - **End of speech** after a silence set in SiliconEar or sent by the caller, with a countdown around
+>   the microphone that stops when you speak again. Long speech is split at pauses.
+>
+> When the caller sends its own audio (`EXTRA_AUDIO_SOURCE`), the caller decides when speech ends;
+> SiliconEar only transcribes what it receives.
+
 ## Using SiliconEar from another app
 
 Bind to the service explicitly:
