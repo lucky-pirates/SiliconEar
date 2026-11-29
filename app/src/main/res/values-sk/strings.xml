@@ -66,8 +66,8 @@
     <string name="kb_return">Po diktovaní späť na klávesnicu</string>
     <string name="kb_keyboard">Klávesnica</string>
     <string name="kb_open_app">Otvoriť SiliconEar</string>
-    <string name="kb_idle">Ťuknite na mikrofón a hovorte</string>
-    <string name="kb_listening">Hovorte – ťuknite na mikrofón, keď dohovoríte</string>
+    <string name="kb_idle">Ťuknite a hovorte</string>
+    <string name="kb_listening">Hovorte · ťuknutím ukončíte</string>
     <string name="sec_try">Vyskúšať</string>
     <string name="try_language">Jazyk: %1$s</string>
     <string name="try_starting">Pripravujem…</string>

@@ -67,8 +67,8 @@
     <string name="kb_return">Back to the keyboard after dictation</string>
     <string name="kb_keyboard">Keyboard</string>
     <string name="kb_open_app">Open SiliconEar</string>
-    <string name="kb_idle">Tap the microphone and speak</string>
-    <string name="kb_listening">Speak – tap the microphone when you\'re done</string>
+    <string name="kb_idle">Tap and speak</string>
+    <string name="kb_listening">Speak · tap to finish</string>
     <string name="sec_try">Try it</string>
     <string name="try_language">Language: %1$s</string>
     <string name="try_starting">Preparing…</string>

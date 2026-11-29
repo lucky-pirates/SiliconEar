@@ -32,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -306,7 +309,13 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
             ) {
                 LanguageBar()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { cancel(keepPartial = true); phase = Phase.Idle; switchBack() }) { Text(stringResource(R.string.kb_keyboard)) }
+                    // three equal columns: keyboard, microphone in the middle, backspace
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        IconButton(onClick = { cancel(keepPartial = true); phase = Phase.Idle; switchBack() }, modifier = Modifier.size(56.dp)) {
+                            Icon(painterResource(R.drawable.ic_keyboard), contentDescription = stringResource(R.string.kb_keyboard),
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                        }
+                    }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         MicButton(
                             active = listening, level = level,
@@ -321,7 +330,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
                             size = 96.dp,
                         )
                     }
-                    BackspaceKey()
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BackspaceKey() }
                 }
                 Text(
                     when (phase) {
