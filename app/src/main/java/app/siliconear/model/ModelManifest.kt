@@ -49,7 +49,11 @@ data class ModelManifest(
 
     val canDetectLanguage get() = languageMode != LanguageMode.REQUIRED
 
-    data class ModelFile(val role: String, val name: String, val size: Long, val sha256: String, val url: String?)
+    /** A model file; [accelerator] ("npu"/"cpu") lets one model run parts on the TPU and parts on the CPU. */
+    data class ModelFile(
+        val role: String, val name: String, val size: Long, val sha256: String, val url: String?,
+        val accelerator: String? = null,
+    )
 
     val totalSize: Long get() = files.sumOf { it.size }
 
@@ -97,7 +101,8 @@ data class ModelManifest(
                     val f = a.getJSONObject(i)
                     val name = f.getString("name")
                     require(name.isNotBlank() && '/' !in name && '\\' !in name && name != "." && name != "..") { "invalid file name: $name" }
-                    ModelFile(f.getString("role"), name, f.getLong("size"), f.getString("sha256").lowercase(), f.optString("url").ifBlank { null })
+                    ModelFile(f.getString("role"), name, f.getLong("size"), f.getString("sha256").lowercase(), f.optString("url").ifBlank { null },
+                        f.optString("accelerator").ifBlank { null })
                 }
             }
             val langs = o.getJSONObject("languages").let { l -> l.keys().asSequence().associateWith { l.getInt(it) } }

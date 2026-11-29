@@ -2,11 +2,15 @@ package app.siliconear.whisper
 
 import android.content.Context
 import android.os.SystemClock
+import app.siliconear.canary.CanaryModel
 import app.siliconear.model.Languages
 import app.siliconear.model.ModelManifest
 import app.siliconear.model.SpeechModel
 import com.google.ai.edge.litert.Accelerator
+import com.google.ai.edge.litert.BuiltinNpuAcceleratorProvider
 import com.google.ai.edge.litert.CompiledModel
+import com.google.ai.edge.litert.Environment
+import com.google.ai.edge.litert.NpuCompatibilityChecker
 import com.google.ai.edge.litert.TensorBuffer
 import java.io.File
 import java.util.concurrent.Executors
@@ -28,12 +32,15 @@ class WhisperModel(
 
     companion object {
         const val ENGINE = "whisper"
-        /** Whisper runs on the CPU on its own thread (TPU models have theirs). */
-        private val cpu = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-cpu") }
+        /** Whisper on the CPU runs on its own thread; a model with TPU parts shares the TPU thread with the others. */
+        private val cpuThread = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-cpu") }
         private fun note(m: String) = android.util.Log.i("SiliconEar", m)
     }
 
     private val app = context.applicationContext
+    /** Some parts run on the TPU (encoder and cross-attention compiled for Google Tensor). */
+    private val onNpu = manifest.accelerator == "npu" || manifest.files.any { it.accelerator == "npu" }
+    private val cpu = if (onNpu) CanaryModel.tpu else cpuThread
     private val cfg = manifest.engineConfig
     private val sot = cfg.getInt("sot")
     private val transcribe = cfg.getInt("transcribe")
@@ -50,7 +57,7 @@ class WhisperModel(
     private var loaded: Loaded? = null
     private var vocab: List<String> = emptyList()
 
-    private class Loaded(val enc: CompiledModel, val cross: CompiledModel, val step: CompiledModel) {
+    private class Loaded(val enc: CompiledModel, val cross: CompiledModel, val step: CompiledModel, val env: Environment?) {
         val ei: List<TensorBuffer> = enc.createInputBuffers()      // audio [1, 480000]
         val eo: List<TensorBuffer> = enc.createOutputBuffers()     // hidden states
         val co: List<TensorBuffer> = cross.createOutputBuffers()
@@ -65,6 +72,7 @@ class WhisperModel(
         fun close() {
             (ei + eo + co + si + so).forEach { runCatching { it.close() } }
             listOf(enc, cross, step).forEach { runCatching { it.close() } }
+            runCatching { env?.close() }
         }
     }
 
@@ -86,15 +94,26 @@ class WhisperModel(
         if (vocab.isEmpty()) vocab = path("vocab").readText().split('\n')
         val t0 = SystemClock.elapsedRealtime()
         val cacheDir = File(app.cacheDir, "xnnpack").apply { mkdirs() }
+        // parts compiled for the TPU (file accelerator "npu") need the NPU environment
+        val env = if (onNpu) Environment.create(BuiltinNpuAcceleratorProvider(app, NpuCompatibilityChecker.GoogleTensor)) else null
         fun model(role: String): CompiledModel {
+            val f = manifest.file(role)
+            if ((f.accelerator ?: manifest.accelerator) == "npu") {
+                return CompiledModel.create(path(role).absolutePath, CompiledModel.Options(Accelerator.NPU), env!!)
+            }
             val o = CompiledModel.Options(Accelerator.CPU)
             o.cpuOptions = CompiledModel.CpuOptions(Runtime.getRuntime().availableProcessors().coerceIn(2, 4), null,
                 File(cacheDir, "${manifest.id}-$role.cache").absolutePath)
             return CompiledModel.create(path(role).absolutePath, o)
         }
-        val l = Loaded(model("encoder"), model("cross"), model("step"))
+        val l = try {
+            Loaded(model("encoder"), model("cross"), model("step"), env)
+        } catch (t: Throwable) {
+            runCatching { env?.close() }
+            throw t
+        }
         loaded = l
-        note("${manifest.id}: loaded (CPU) in ${SystemClock.elapsedRealtime() - t0} ms")
+        note("${manifest.id}: loaded (${if (onNpu) "TPU + CPU" else "CPU"}) in ${SystemClock.elapsedRealtime() - t0} ms")
         scheduleUnload()
         return l
     }

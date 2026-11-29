@@ -8,7 +8,8 @@ Three models (engine "whisper" in the app):
                   -> next token (argmax over text and <|endoftext|>), most likely language, new cache
 
 Usage (Python with torch, transformers, litert-torch, ai-edge-litert, librosa):
-  python export_whisper.py <HF model folder> <output> [export] [check <audio>] [manifest]
+  python export_whisper.py <HF model folder> <output> [export] [check <audio>] [manifest [npu]]
+  npu: the manifest expects encoder and cross compiled for Google Tensor G5 (*_bfloat16_Google_Tensor_G5.tflite).
 Also writes vocab.txt (tokens in byte-level BPE form) and tokens.json for the manifest.
 """
 import json
@@ -20,13 +21,19 @@ import torch
 import torch.nn.functional as F
 
 
-def _gelu_erf(x, approximate="none"):
-    """GELU without fma: the LiteRT converter doesn't know the `fma` op the built-in GELU decomposes into."""
-    return 0.5 * x * (1.0 + torch.erf(x * 0.7071067811865476))
+def _gelu_tanh(x, approximate="none"):
+    """GELU in the tanh form, written out by hand.
+
+    The built-in GELU decomposes into `fma`, which the LiteRT converter doesn't know. The exact erf form
+    converts, but erf becomes a rational polynomial that loses too much precision in bfloat16 on the
+    Tensor TPU (32 encoder layers of it made large-v3-turbo unusable). TANH is a native TPU op and the
+    tanh approximation differs from exact GELU by less than 1e-3.
+    """
+    return 0.5 * x * (1.0 + torch.tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)))
 
 
 # before the model is created: Transformers stores the function when building the layers
-torch.nn.functional.gelu = _gelu_erf
+torch.nn.functional.gelu = _gelu_tanh
 from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration  # noqa: E402
 
 SRC, OUT = sys.argv[1], sys.argv[2]
@@ -265,23 +272,37 @@ def manifest():
     import hashlib
     size = os.path.basename(os.path.normpath(SRC)).replace("whisper-", "")
     tokens = json.load(open(os.path.join(OUT, "tokens.json")))
+    # npu: encoder and cross-attention compiled for the Google Tensor G5 TPU, the small decoder step on the CPU
+    npu = "npu" in sys.argv[3:]
+    compiled = lambda n: n.replace(".tflite", "_bfloat16_Google_Tensor_G5.tflite") if npu else n
     files = []
-    for role, name in [("encoder", "encoder.tflite"), ("cross", "cross.tflite"), ("step", "step.tflite"), ("vocab", "vocab.txt")]:
+    for role, name, acc in [("encoder", compiled("encoder.tflite"), "npu" if npu else "cpu"),
+                            ("cross", compiled("cross.tflite"), "npu" if npu else "cpu"),
+                            ("step", "step.tflite", "cpu"), ("vocab", "vocab.txt", None)]:
         path = os.path.join(OUT, name)
         h = hashlib.sha256(open(path, "rb").read()).hexdigest()
-        files.append({"role": role, "name": name, "size": os.path.getsize(path), "sha256": h})
+        f = {"role": role, "name": name, "size": os.path.getsize(path), "sha256": h}
+        if acc and npu:
+            f["accelerator"] = acc
+        files.append(f)
+    # turbo has a pruned decoder that wasn't trained for the translate task: offer transcription only
+    translate = "turbo" not in size
     m = {
         "format": 1,
-        "id": f"whisper-{size}-cpu",
+        "id": f"whisper-{size}-" + ("g5" if npu else "cpu"),
         "name": f"OpenAI Whisper {size}",
         "description": {
-            "en": "Transcription of 99 languages, recognizes the language itself, translation into English. Runs on the CPU of any phone.",
-            "sk": "Prepis 99 jazykov, jazyk rozpozná sám, preklad do angličtiny. Beží na CPU ľubovoľného telefónu.",
+            "en": "Transcription of 99 languages, recognizes the language itself"
+                  + (", translation into English" if translate else "")
+                  + (". Encoder on the TPU, decoder on the CPU." if npu else ". Runs on the CPU of any phone."),
+            "sk": "Prepis 99 jazykov, jazyk rozpozná sám"
+                  + (", preklad do angličtiny" if translate else "")
+                  + (". Enkóder na TPU, dekodér na CPU." if npu else ". Beží na CPU ľubovoľného telefónu."),
         },
         "version": "1.0.0",
         "engine": "whisper",
-        "accelerator": "cpu",
-        "soc": [],
+        "accelerator": "npu" if npu else "cpu",
+        "soc": ["Tensor G5"] if npu else [],
         "runtime": "litert-2.3.0",
         "license": "MIT",
         "attribution": f"OpenAI Whisper {size} (openai/whisper-{size}), MIT",
@@ -291,7 +312,7 @@ def manifest():
         "languageMode": "optional",
         "files": files,
         "languages": tokens["languages"],
-        "translation": {"into": ["en"]},
+        "translation": {"into": ["en"]} if translate else {},
         "whisper": {k: tokens[k] for k in ["sot", "transcribe", "translate", "notimestamps", "eot", "maxTokens"]}
                    | {"layers": L, "heads": H, "headDim": HD},
     }
@@ -300,9 +321,9 @@ def manifest():
 
 
 if __name__ == "__main__":
-    if "manifest" in sys.argv[3:]:
-        manifest()
     if "export" in sys.argv[3:]:
         export()
+    if "manifest" in sys.argv[3:]:
+        manifest()
     if "check" in sys.argv[3:]:
         check(sys.argv[sys.argv.index("check") + 1])
