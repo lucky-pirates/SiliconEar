@@ -5,6 +5,11 @@ TPU where a model is compiled for it, otherwise on the CPU – and offers it to 
 standard `RecognitionService`, as a dictation dialog, as a voice keyboard and for shared audio files.
 One installed model serves all apps; nothing is sent anywhere.
 
+> **About this project.** SiliconEar is vibe-coded. It was made primarily to run speech-to-text models
+> for Slovak on the TPU of the Google Pixel 10 (Tensor G5) instead of its CPU, and it has been tested
+> only there – no other phone or chip. Several ready models are offered (one of them runs on the CPU),
+> and you can install your own.
+
 ## Features
 
 - **Speech recognition service** for other apps (`android.speech.RecognitionService`): audio from the
