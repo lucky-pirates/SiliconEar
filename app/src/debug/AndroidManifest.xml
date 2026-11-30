@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <!-- Debug only: transcribes a file through the service (adb shell am broadcast -n …/app.siliconear.debug.DebugTranscribeReceiver). -->
+        <!-- DUMP: only adb shell (and the system) may send it, not other apps on the phone. -->
         <receiver
             android:name="app.siliconear.debug.DebugTranscribeReceiver"
-            android:exported="true" />
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

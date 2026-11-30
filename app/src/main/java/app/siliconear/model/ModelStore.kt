@@ -91,12 +91,22 @@ object ModelStore {
 
     private val open = mutableMapOf<String, SpeechModel>()
 
-    /** The active model ready to transcribe (the instance is kept until the model is deleted). */
+    /** How long a model another app picked (not the owner's active one) stays loaded after its last use. */
+    private const val OTHER_MODEL_KEEP_MS = 60_000L
+
+    /**
+     * The active model ready to transcribe (the instance is kept until the model is deleted).
+     * A model requested by another app ([id]) is allowed, but at most the owner's active model and that one
+     * stay in memory: the others are released, so an app can't load every installed model at once.
+     */
     @Synchronized
     fun active(c: Context, id: String? = null): SpeechModel? {
         val m = activeManifest(c, id) ?: return null
+        val ownerId = activeManifest(c)?.id
+        for ((otherId, other) in open) if (otherId != m.id && otherId != ownerId) other.release()
+        val keepMs = if (m.id == ownerId) Prefs.keepLoadedMs(c) else minOf(Prefs.keepLoadedMs(c), OTHER_MODEL_KEEP_MS)
         val existing = open[m.id]
-        if (existing != null && existing.manifest.version == m.version) return existing.also { it.keepLoadedMs = Prefs.keepLoadedMs(c) }
+        if (existing != null && existing.manifest.version == m.version) return existing.also { it.keepLoadedMs = keepMs }
         existing?.release()
         val model = when (m.engine) {
             CanaryModel.ENGINE -> CanaryModel(c, m, dir(c, m.id))
@@ -104,7 +114,7 @@ object ModelStore {
             ParakeetModel.ENGINE -> ParakeetModel(c, m, dir(c, m.id))
             else -> return null
         }
-        model.keepLoadedMs = Prefs.keepLoadedMs(c)
+        model.keepLoadedMs = keepMs
         open[m.id] = model
         return model
     }

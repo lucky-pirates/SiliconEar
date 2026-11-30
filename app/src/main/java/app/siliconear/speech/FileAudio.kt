@@ -57,6 +57,7 @@ class FileAudio(
 
             var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            checkFormat(rate, channels)
             var float = false
             var resampler = Resampler(rate, RATE)
             val out = ShortArray(FRAME)
@@ -95,6 +96,7 @@ class FileAudio(
                         val f = codec.outputFormat
                         rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        checkFormat(rate, channels)
                         float = f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                         resampler = Resampler(rate, RATE)
                     }
@@ -123,5 +125,10 @@ class FileAudio(
             runCatching { codec?.release() }
             ex.release()
         }
+    }
+
+    /** The decoder's output format comes from the file: only sensible values (like the app pipe in AudioInput). */
+    private fun checkFormat(rate: Int, channels: Int) {
+        require(rate in 8_000..192_000 && channels in 1..8) { "unsupported audio format ($channels channels, $rate Hz)" }
     }
 }

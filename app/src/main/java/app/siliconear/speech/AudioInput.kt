@@ -6,6 +6,9 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import java.io.EOFException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -89,6 +92,11 @@ abstract class AudioInput {
         private val channels: Int,
         private val rate: Int,
     ) : AudioInput() {
+        private companion object {
+            const val POLL_MS = 200
+            const val IDLE_MS = 30_000L
+        }
+
         init {
             require(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT) { "unsupported audio encoding $encoding" }
             require(channels in 1..8 && rate in 8_000..192_000) { "unsupported audio format ($channels channels, $rate Hz)" }
@@ -125,11 +133,29 @@ abstract class AudioInput {
             if (outSize > 0 && running) sink.onFrame(out.copyOf(outSize))
         }
 
-        /** Reads at least one whole frame (or nothing at the end of the pipe). */
+        /**
+         * Waits until the pipe has data, checking [running] every [POLL_MS]. A plain blocking read would keep
+         * the thread, the pipe and the session buffers alive after a cancel for as long as the caller keeps
+         * its end open. No data for [IDLE_MS] ends the session.
+         */
+        private fun awaitData(): Boolean {
+            val fd = StructPollfd().apply { fd = pfd.fileDescriptor; events = OsConstants.POLLIN.toShort() }
+            var idle = 0L
+            while (running) {
+                if (Os.poll(arrayOf(fd), POLL_MS) > 0) return true
+                idle += POLL_MS
+                if (idle >= IDLE_MS) throw java.io.IOException("no audio from the app for ${IDLE_MS / 1000} s")
+            }
+            return false
+        }
+
+        /** Reads at least one whole frame (or nothing at the end of the pipe or after [stop]). */
         private fun readSome(input: InputStream, buf: ByteArray, frameBytes: Int): Int {
+            if (!awaitData()) return -1
             var n = input.read(buf)
             if (n <= 0) return -1
             while (n % frameBytes != 0) {
+                if (!awaitData()) return -1
                 val m = input.read(buf, n, frameBytes - n % frameBytes)
                 if (m <= 0) throw EOFException("pipe ended in the middle of a sample")
                 n += m
@@ -141,6 +167,8 @@ abstract class AudioInput {
 
 /** Linear resampling in chunks (good enough for speech recognition). No Android dependency. */
 class Resampler(private val from: Int, private val to: Int) {
+    init { require(from > 0 && to > 0) { "invalid sample rate $from → $to Hz" } }
+
     private val step = from.toDouble() / to
     /** Position of the next output; index 0 = last sample of the previous chunk ([prev]), 1.. = the new chunk. */
     private var t = 0.0

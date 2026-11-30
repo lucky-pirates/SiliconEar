@@ -33,7 +33,10 @@ class DebugTranscribeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val dir = app.getExternalFilesDir("debug")!!
-        val file = File(dir, intent.getStringExtra("file") ?: "")
+        val name = intent.getStringExtra("file").orEmpty()
+        // A plain file name in the debug folder only (no paths into the app's private files).
+        if (name.isBlank() || name.contains('/') || name.contains('\\') || name == "." || name == "..") { log("invalid file name"); return }
+        val file = File(dir, name)
         if (!file.isFile) { log("missing file ${file.absolutePath}; contents: ${dir.list()?.toList()}"); return }
         val pending = goAsync()
         val rate = intent.getIntExtra("rate", 16_000)

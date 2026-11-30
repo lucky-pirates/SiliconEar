@@ -98,6 +98,8 @@ class RecognizeActivity : ComponentActivity() {
     /** Code for setResult if the user closes the dialog after an error. */
     private var failResult = Activity.RESULT_CANCELED
     private var finished = false
+    /** A recognition request is running (not before the permission prompt, not after a failure). */
+    private var listening = false
 
     private lateinit var recognizer: SpeechRecognizer
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -147,6 +149,7 @@ class RecognizeActivity : ComponentActivity() {
     }
 
     private fun listen() {
+        listening = true
         text = ""; message = ""; level = 0f; heard = false; phase = Phase.Starting
         // The caller's extras unchanged (language, translation, silence), plus partial results for the panel.
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -191,6 +194,7 @@ class RecognizeActivity : ComponentActivity() {
     }
 
     private fun fail(result: Int, why: String) {
+        listening = false
         failResult = result
         message = why
         phase = Phase.Failed
@@ -226,6 +230,13 @@ class RecognizeActivity : ComponentActivity() {
         super.onStop()
         // The dialog is gone (home, another app): dictation is cancelled, the mic must not run without the panel.
         if (!isChangingConfigurations && !finished) dismiss()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        // Another activity is on top (it may cover the panel while this one is only paused, e.g. a translucent
+        // window of the calling app): the mic records under SiliconEar's permission, so it must stop too.
+        if (!isTopResumedActivity && listening && !isChangingConfigurations && !finished) dismiss()
     }
 
     override fun onDestroy() {

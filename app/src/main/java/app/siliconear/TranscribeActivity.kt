@@ -92,8 +92,9 @@ class TranscribeActivity : ComponentActivity() {
     private fun readIntent(i: Intent) {
         uri = when (i.action) {
             Intent.ACTION_SEND -> i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            else -> i.data
-        }
+            Intent.ACTION_VIEW, null -> i.data // null = started from SiliconEar's own file picker
+            else -> null
+        }?.takeIf { it.scheme == "content" } // only shared content, not file:// or http(s):// under SiliconEar's identity
         name = uri?.let { displayName(it) }.orEmpty()
         durationMs = 0L
     }

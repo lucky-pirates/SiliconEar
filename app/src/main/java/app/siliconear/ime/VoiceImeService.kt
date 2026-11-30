@@ -137,7 +137,35 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         super.onStartInputView(editorInfo, restarting)
         move(Lifecycle.Event.ON_RESUME)
         languagesOpen = false
-        if (!restarting || recognition == null) start()
+        val editor = editorKey(editorInfo)
+        // A restart for the same field keeps the running dictation; any other field gets a new one, so speech
+        // meant for one field never lands in another (another app's field, or a field that became a password).
+        if (restarting && (recognition != null || phase == Phase.Starting) && editor == dictationEditor) return
+        dictationEditor = editor
+        if (isPassword(editorInfo)) {
+            // Don't start the microphone by itself in a password field; tapping the mic still works.
+            cancel(keepPartial = true)
+            partial = ""; message = ""; level = 0f
+            phase = Phase.Idle
+            return
+        }
+        start()
+    }
+
+    /** The field the dictation was started for. */
+    private var dictationEditor: String? = null
+
+    private fun editorKey(e: EditorInfo?) = e?.let { "${it.packageName}/${it.fieldId}/${it.inputType}" }
+
+    private fun isPassword(e: EditorInfo?): Boolean {
+        val t = e?.inputType ?: return false
+        val variation = t and EditorInfo.TYPE_MASK_VARIATION
+        return when (t and EditorInfo.TYPE_MASK_CLASS) {
+            EditorInfo.TYPE_CLASS_TEXT -> variation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            EditorInfo.TYPE_CLASS_NUMBER -> variation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

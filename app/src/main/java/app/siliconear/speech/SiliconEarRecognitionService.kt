@@ -1,12 +1,17 @@
 package app.siliconear.speech
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.ContextParams
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.RemoteException
+import android.os.SystemClock
 import android.speech.RecognitionService
 import android.speech.RecognitionSupport
 import android.speech.RecognizerIntent
@@ -54,7 +59,8 @@ class SiliconEarRecognitionService : RecognitionService() {
             partialResults = intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false),
             // Silence length: from the app if it sends one, otherwise SiliconEar's setting.
             silenceMs = intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, Prefs.silenceMs(this)).coerceIn(300L, 30_000L),
-            minLengthMs = intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0L),
+            // Bounded like the silence: a huge value from the app would keep the microphone open indefinitely.
+            minLengthMs = intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0L).coerceIn(0L, MAX_MIN_LENGTH_MS),
         )
         val stream = intent.getParcelableExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, ParcelFileDescriptor::class.java)
         val listener = Events(callback, Languages.tag(request.target))
@@ -92,6 +98,7 @@ class SiliconEarRecognitionService : RecognitionService() {
         Microphones.prepare(this, choice, ::log) { ready ->
             if (currentCallback !== callback) return@prepare // cancelled in the meantime
             begin(Recognition(model, request, AudioInput.Mic(recordContext, ready), options, listener), callback)
+            watchMicSession(callback)
         }
     }
 
@@ -101,12 +108,55 @@ class SiliconEarRecognitionService : RecognitionService() {
         r.start()
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+
+    /**
+     * Whether the app at the end of [source] may use the microphone right now: the permission is granted and
+     * the RECORD_AUDIO app-op evaluates to allowed (a while-in-use grant is not allowed once the app is in the
+     * background without a microphone foreground service). SiliconEar itself (dialog) is checked the same way.
+     */
+    private fun mayRecord(source: android.content.AttributionSource): Boolean {
+        var s: android.content.AttributionSource? = source
+        while (s != null) {
+            val pkg = s.packageName ?: return false
+            if (packageManager.checkPermission(Manifest.permission.RECORD_AUDIO, pkg) != PackageManager.PERMISSION_GRANTED) return false
+            val mode = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(AppOpsManager.OPSTR_RECORD_AUDIO, s.uid, pkg)
+            if (mode != AppOpsManager.MODE_ALLOWED) return false
+            s = s.next
+        }
+        return true
+    }
+
+    /**
+     * The microphone records on the calling app's behalf only while that app may use the microphone right
+     * now (foreground, or a foreground service with microphone access) and at most [MAX_MIC_SESSION_MS].
+     * When it may not, recording stops and what was said so far is transcribed.
+     */
+    private fun watchMicSession(callback: Callback) {
+        val startedAt = SystemClock.elapsedRealtime()
+        val tick = object : Runnable {
+            override fun run() {
+                if (currentCallback !== callback) return
+                val allowed = mayRecord(callback.callingAttributionSource)
+                val tooLong = SystemClock.elapsedRealtime() - startedAt >= MAX_MIC_SESSION_MS
+                if (!allowed || tooLong) {
+                    log("recognition: " + if (tooLong) "longest session reached" else "the calling app may no longer use the microphone")
+                    current?.stop()
+                    return
+                }
+                handler.postDelayed(this, PRESENCE_CHECK_MS)
+            }
+        }
+        handler.postDelayed(tick, PRESENCE_CHECK_MS)
+    }
+
+    // Only the app that owns the session may stop or cancel it (the framework also checks this per listener).
     override fun onStopListening(callback: Callback) {
-        current?.stop()
+        if (callback === currentCallback) current?.stop()
     }
 
     override fun onCancel(callback: Callback) {
-        finish()
+        if (callback === currentCallback) finish()
     }
 
     private fun finish() {
@@ -166,8 +216,22 @@ class SiliconEarRecognitionService : RecognitionService() {
         }
     }
 
-    /** The app may have died meanwhile (RemoteException) – that's not an error of the service. */
+    /**
+     * The app may have died meanwhile (RemoteException) – that's not an error of the service, but its session
+     * ends: nobody would receive the result, and the microphone must not keep running for a dead app.
+     */
     private inline fun Callback.safe(block: Callback.() -> Unit) {
-        runCatching { block() }.onFailure { log("calling app not responding: ${it.message}") }
+        runCatching { block() }.onFailure {
+            log("calling app not responding: ${it.message}")
+            if (it is RemoteException && currentCallback === this) finish()
+        }
+    }
+
+    private companion object {
+        /** Upper bound for EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS. */
+        const val MAX_MIN_LENGTH_MS = 60_000L
+        /** Longest microphone session for another app. */
+        const val MAX_MIC_SESSION_MS = 10 * 60_000L
+        const val PRESENCE_CHECK_MS = 1_000L
     }
 }
