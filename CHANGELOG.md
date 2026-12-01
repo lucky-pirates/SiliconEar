@@ -1,0 +1,37 @@
+# Changelog
+
+## [0.2.2] - 2026-12-01
+
+### Changed
+- Model cards: tags on one line, aligned.
+- Model languages dialog: scrollbar, and the whole width of the list scrolls.
+- First release signed with the release key. If a debug build is installed, uninstall it first.
+
+## [0.2.1] - 2026-11-30
+
+### Added
+- Whisper large-v3-turbo support on the Tensor G5 TPU.
+- Language list per model; app version next to its name.
+
+### Fixed
+- Apps that send their own audio (`EXTRA_AUDIO_SOURCE`) no longer get `ERROR_INSUFFICIENT_PERMISSIONS`.
+
+### Security
+- The dictation dialog is cancelled as soon as another window covers it.
+- A microphone session started by another app ends when that app may no longer use the microphone,
+  when it dies, or after 10 minutes; only the app that started a session can stop it.
+- Audio sent by an app through a pipe is read without blocking; 30 s without audio ends the session.
+- At most one extra model chosen by another app stays loaded, for one minute.
+- The voice keyboard starts a new dictation when the field changes and doesn't start the microphone
+  by itself in password fields.
+- File transcription accepts only shared `content://` files.
+
+## [0.2.0] - 2026-11-29
+
+### Added
+- Model management with cards, an active badge and an Add model screen.
+
+## [0.1.0] - 2026-11-28
+
+- First version: recognition service, dictation dialog, voice keyboard and audio file transcription
+  with NVIDIA Canary, NVIDIA Parakeet and OpenAI Whisper models.

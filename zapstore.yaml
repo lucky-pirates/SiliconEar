@@ -1,0 +1,27 @@
+repository: https://github.com/lucky-pirates/SiliconEar
+release_source: https://github.com/lucky-pirates/SiliconEar
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^SiliconEar-.*\.apk$'
+
+name: SiliconEar
+summary: On-device speech to text for every app, on the Google Tensor TPU or the CPU
+description: |
+  SiliconEar transcribes speech on the phone and offers it to every other app. Neither the
+  recording nor the transcript ever leaves the device; the network is used only to download models.
+
+  - **Speech recognition service** (`RecognitionService`) for apps that use Android speech recognition.
+  - **Dictation dialog** for apps with a microphone button.
+  - **Voice keyboard**: text is inserted as you speak.
+  - **Audio file transcription**: share a voice message or recording to SiliconEar.
+  - **Speech detection** that adapts to background noise, corrections and a personal dictionary.
+
+  Models (downloaded in the app from Hugging Face): NVIDIA Canary 1B v2 and Parakeet TDT 0.6B v3
+  (25 European languages, Google Tensor G5 TPU – Pixel 10 series) and OpenAI Whisper base
+  (99 languages, CPU of any arm64 phone).
+
+  Made primarily for Slovak on the Pixel 10 and tested only there. Android 14+, arm64.
+license: BSD-3-Clause
+website: https://github.com/lucky-pirates/SiliconEar
+tags: [speech-to-text, speech-recognition, voice-keyboard, dictation, offline, privacy]
+
+release_notes: ./CHANGELOG.md
