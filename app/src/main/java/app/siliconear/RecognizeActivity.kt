@@ -72,6 +72,7 @@ import app.siliconear.speech.Extras
 import app.siliconear.speech.Recognition
 import app.siliconear.speech.RequestResolver
 import app.siliconear.speech.SiliconEarRecognitionService
+import app.siliconear.ui.KeepScreenOn
 import app.siliconear.ui.MicButton
 import app.siliconear.ui.rememberSilenceCountdown
 
@@ -249,6 +250,7 @@ class RecognizeActivity : ComponentActivity() {
 
     @Composable
     private fun Sheet(prompt: String?, languages: String) {
+        KeepScreenOn(phase != Phase.Failed)
         Box(
             Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.45f))

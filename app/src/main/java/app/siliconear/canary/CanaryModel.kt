@@ -166,7 +166,12 @@ class CanaryModel(
         l.si[4].writeFloat(encMask)
 
         l.pi[0].writeInt(prompt)
-        l.prefill.run(listOf(l.pi[0], l.si[3], l.si[4]), l.po)
+        // The decoder cache is one buffer for the whole piece: the prompt writes it and every step reads and
+        // updates it in place (each output depends only on the same input position, which the TPU has read).
+        // Switching between buffers made the TPU runtime re-attach them on every step ("ThrBufferHandle does
+        // not match the attached buffer", twice per token in logcat) for the same result.
+        val cache = l.si[2]
+        l.prefill.run(listOf(l.pi[0], l.si[3], l.si[4]), listOf(l.po[0], cache))
         var tok = l.po[0].readInt()[0]
         dumpDir?.let { d ->
             val p = "piece${dumpCount++}_"
@@ -179,18 +184,13 @@ class CanaryModel(
             dump(d, p + "first.i32", ints(intArrayOf(tok)))
             note("${manifest.id}: dumped $p (valid frames $valid, encoder positions $positions, first token $tok)")
         }
-        var cacheIn = l.po[1]
-        var cacheOut = l.so[1]
         val out = mutableListOf<Int>()
         var pos = prompt.size
         while (tok != eos && pos < maxTok) {
             out += tok
             l.si[0].writeInt(intArrayOf(tok))
             l.si[1].writeInt(intArrayOf(pos))
-            l.step.run(listOf(l.si[0], l.si[1], cacheIn, l.si[3], l.si[4]), listOf(l.so[0], cacheOut))
-            val tmp = cacheIn; cacheIn = cacheOut; cacheOut = tmp
-            // The first step reads the cache from the prompt output; then two step buffers alternate.
-            if (cacheOut === l.po[1]) cacheOut = l.si[2]
+            l.step.run(listOf(l.si[0], l.si[1], cache, l.si[3], l.si[4]), listOf(l.so[0], cache))
             tok = l.so[0].readInt()[0]
             pos++
         }

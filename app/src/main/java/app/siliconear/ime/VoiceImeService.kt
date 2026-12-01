@@ -72,6 +72,7 @@ import app.siliconear.model.SpeechModel
 import app.siliconear.speech.AudioInput
 import app.siliconear.speech.Microphones
 import app.siliconear.speech.Recognition
+import app.siliconear.ui.KeepScreenOn
 import app.siliconear.ui.LanguageChips
 import app.siliconear.ui.MicButton
 import app.siliconear.ui.rememberSilenceCountdown
@@ -326,6 +327,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     @Composable
     private fun Panel() {
         val listening = phase == Phase.Listening
+        KeepScreenOn(phase == Phase.Starting || listening || phase == Phase.Transcribing)
         Surface(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             tonalElevation = 4.dp,
