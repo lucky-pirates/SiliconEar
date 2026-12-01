@@ -107,6 +107,12 @@ returns `ERROR_LANGUAGE_NOT_SUPPORTED`, no installed model `ERROR_LANGUAGE_UNAVA
 runs at a time (`ERROR_RECOGNIZER_BUSY`). Android only lets the caller receive microphone data while
 it is in the foreground.
 
+Audio from the caller has no length limit: SiliconEar transcribes it at pauses while it arrives and
+answers when the caller closes its end of the pipe (30 s without any data ends the request). The service
+declares this with the meta-data `app.offlinespeechtotext.capability.CALLER_AUDIO_MAX_SECONDS` = 3600, the
+key Offline Speech to Text uses, so keyboards that read it (e.g. Droneboard) stream a whole dictation in
+one request instead of sending it in 60 s pieces.
+
 ## Building
 
 ```powershell

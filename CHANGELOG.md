@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5] - 2026-12-01
+
+### Added
+- The recognition service declares that one request with caller audio may stream for an hour
+  (`app.offlinespeechtotext.capability.CALLER_AUDIO_MAX_SECONDS`), so keyboards such as Droneboard send
+  a whole dictation live instead of 60 s pieces.
+
 ## [0.2.4] - 2026-12-01
 
 ### Fixed

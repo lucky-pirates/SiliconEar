@@ -114,6 +114,13 @@
             <meta-data
                 android:name="android.speech"
                 android:resource="@xml/recognition_service" />
+            <!-- How long one request with caller audio (EXTRA_AUDIO_SOURCE) may stream, in seconds. The key is the
+                 one Offline Speech to Text uses; keyboards such as Droneboard read it and then stream a whole
+                 dictation live instead of sending 60 s pieces. SiliconEar itself has no limit (it splits long
+                 speech at pauses); an hour is what is declared. -->
+            <meta-data
+                android:name="app.offlinespeechtotext.capability.CALLER_AUDIO_MAX_SECONDS"
+                android:value="3600" />
         </service>
     </application>
 </manifest>
