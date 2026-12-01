@@ -10,6 +10,11 @@ the network is used only to download models.
 > for Slovak on the TPU of the Google Pixel 10 (Tensor G5) instead of its CPU, and it has been tested
 > only there – no other phone or chip. Several ready models are offered (two of them run on the CPU of
 > any arm64 phone, for phones without the TPU), and you can install your own.
+>
+> SiliconEar started as an experiment: can the Tensor G5 TPU in the Pixel 10 run modern speech models
+> fast enough to be useful? Along the way it grew into a full speech-to-text app, so it now overlaps with
+> great projects like [Offline Speech to Text](https://zapstore.dev/apps/app.offlinespeechtotext). That
+> wasn't the plan. If you're happy with what you use today, there's no reason to switch.
 
 ## Features
 
