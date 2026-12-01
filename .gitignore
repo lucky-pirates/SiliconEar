@@ -18,3 +18,8 @@ local.properties
 # System
 .DS_Store
 Thumbs.db
+keystore.properties
+*.p12
+*.pem
+*.key
+.env

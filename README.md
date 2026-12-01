@@ -3,7 +3,8 @@
 On-device speech to text for Android. SiliconEar transcribes speech on the phone – on the Google Tensor
 TPU where a model is compiled for it, otherwise on the CPU – and offers it to every other app: as a
 standard `RecognitionService`, as a dictation dialog, as a voice keyboard and for shared audio files.
-One installed model serves all apps; nothing is sent anywhere.
+One installed model serves all apps. Neither the recording nor the transcript ever leaves the device;
+the network is used only to download models.
 
 > **About this project.** SiliconEar is vibe-coded. It was made primarily to run speech-to-text models
 > for Slovak on the TPU of the Google Pixel 10 (Tensor G5) instead of its CPU, and it has been tested
@@ -142,8 +143,8 @@ Hugging Face repository, updating `index.json`.
 ## Debugging
 
 The debug build contains `DebugTranscribeReceiver`: it sends raw PCM16 audio from a file to the service
-through a pipe, like another app would, and logs the result (`SiliconEarDebug`). The phone must be
-unlocked with the app in the foreground.
+through a pipe, like another app would, and logs the result (`SiliconEarDebug`). Only adb can send it
+(the receiver requires `android.permission.DUMP`). The phone must be unlocked with the app in the foreground.
 
 ```powershell
 adb shell am broadcast -n com.luckypirates.siliconear/app.siliconear.debug.DebugTranscribeReceiver --es file none
@@ -151,6 +152,28 @@ adb push speech_16k_mono.raw /sdcard/Android/data/com.luckypirates.siliconear/fi
 adb shell am broadcast -n com.luckypirates.siliconear/app.siliconear.debug.DebugTranscribeReceiver --es file speech_16k_mono.raw --ei rate 16000 --ei channels 1 --es lang en-US
 adb logcat -s SiliconEarDebug SiliconEar
 ```
+
+## Security
+
+In December 2026 the code (commit `7ef71d4`) went through a source-only security audit: the
+exported recognition service, dictation dialog, file transcription, voice keyboard, model
+download and import, native model loading, the debug receiver and the model tools. Code was not
+executed during the audit; findings that depend on Android runtime behaviour were recorded as
+leads to verify. No confirmed vulnerability was found. The leads and the main hardening notes
+were fixed in 0.2.1:
+
+- The dictation dialog is cancelled as soon as another window covers it, not only when it stops.
+- A microphone session started by another app ends when that app may no longer use the
+  microphone (for example in the background), when it dies, or after 10 minutes; the minimum
+  length an app can request is capped at 60 s, and only the app that started a session can stop it.
+- Audio sent by an app through a pipe is read without blocking, so a cancelled session releases
+  its thread and pipe at once; 30 s without audio ends it.
+- Besides the active model, at most one model chosen by another app stays loaded, for one minute.
+- The voice keyboard starts a new dictation when the field changes and does not start the
+  microphone by itself in password fields.
+- File transcription accepts only shared `content://` files; the debug receiver accepts only adb.
+
+Please report security problems privately through GitHub's *Report a vulnerability* on this repository.
 
 ## Roadmap
 

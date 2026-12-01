@@ -1,5 +1,6 @@
 package app.siliconear
 
+import android.annotation.SuppressLint
 import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.app.Activity
@@ -102,6 +103,8 @@ class RecognizeActivity : ComponentActivity() {
     private var listening = false
 
     private lateinit var recognizer: SpeechRecognizer
+    // ComponentActivity, no fragments: lint's Fragment-version warning doesn't apply.
+    @SuppressLint("InvalidFragmentVersionForActivityResult")
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) listen() else fail(RecognizerIntent.RESULT_CLIENT_ERROR, getString(R.string.err_no_mic_permission))
     }

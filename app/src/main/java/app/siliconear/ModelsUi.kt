@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,10 +65,23 @@ private fun Tag(text: String, strong: Boolean = false, onClick: (() -> Unit)? = 
     val color = if (strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     val content = if (strong) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     val label: @Composable () -> Unit = {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
     }
     if (onClick != null) Surface(onClick = onClick, shape = MaterialTheme.shapes.small, color = color, contentColor = MaterialTheme.colorScheme.primary) { label() }
     else Surface(shape = MaterialTheme.shapes.small, color = color, contentColor = content) { label() }
+}
+
+/** A thin always-visible scrollbar on the right edge of a [verticalScroll] area (put it before verticalScroll). */
+private fun Modifier.scrollbar(state: ScrollState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) return@drawWithContent
+    val viewport = size.height
+    val width = 4.dp.toPx()
+    val thumb = (viewport * viewport / (viewport + state.maxValue)).coerceAtLeast(32.dp.toPx())
+    val top = (viewport - thumb) * state.value / state.maxValue
+    drawRoundRect(color.copy(alpha = 0.25f), Offset(size.width - width, 0f), Size(width, viewport), CornerRadius(width / 2))
+    drawRoundRect(color.copy(alpha = 0.8f), Offset(size.width - width, top), Size(width, thumb), CornerRadius(width / 2))
 }
 
 /** All languages of the model by name, plus whether it detects the language and what it translates. */
@@ -78,7 +97,12 @@ private fun LanguagesDialog(m: ModelManifest, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.lang_list_title, names.size)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val scroll = rememberScrollState()
+            // full width, so the right side of the list scrolls too; the bar shows where you are in the list
+            Column(
+                Modifier.fillMaxWidth().scrollbar(scroll, MaterialTheme.colorScheme.onSurfaceVariant).verticalScroll(scroll).padding(end = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(m.name, style = MaterialTheme.typography.titleSmall)
                 for (n in notes) Text(n, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
@@ -95,13 +119,17 @@ private fun LanguagesDialog(m: ModelManifest, onDismiss: () -> Unit) {
 private fun ModelFacts(m: ModelManifest) {
     var languages by remember { mutableStateOf(false) }
     // tags wrap to the next line on narrow screens
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // short one-line tags of equal height, centred in each row; they wrap to the next row on narrow screens
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Tag(stringResource(if (m.accelerator == "cpu") R.string.model_runs_cpu else R.string.model_runs_npu))
         Tag(gb(m.totalSize))
         // tap: the full list of languages
-        Tag(stringResource(R.string.model_languages, m.languages.size) +
-            (if (m.languageMode == ModelManifest.LanguageMode.AUTO) " · " + stringResource(R.string.model_detects_language) else "") + "  ›",
-            onClick = { languages = true })
+        Tag(stringResource(R.string.model_languages, m.languages.size) + "  ›", onClick = { languages = true })
+        if (m.languageMode == ModelManifest.LanguageMode.AUTO) Tag(stringResource(R.string.model_detects_language))
     }
     if (languages) LanguagesDialog(m) { languages = false }
     Text(licenseLine(m), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
