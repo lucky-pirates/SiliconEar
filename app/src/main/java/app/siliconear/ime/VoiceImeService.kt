@@ -8,51 +8,35 @@ import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
 import android.util.Log
-import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,10 +59,9 @@ import app.siliconear.speech.Recognition
 import app.siliconear.ui.KeepScreenOn
 import app.siliconear.ui.LanguageChips
 import app.siliconear.ui.MicButton
+import app.siliconear.ui.AutoStopToggle
+import app.siliconear.ui.ElapsedTime
 import app.siliconear.ui.rememberSilenceCountdown
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
  * Voice keyboard: a panel with a microphone instead of keys. It starts listening when opened, shows the
@@ -106,6 +89,11 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     private var level by mutableFloatStateOf(0f)
     private var heard by mutableStateOf(false)
     private var lastSpeechAt by mutableLongStateOf(0L)
+    /** Silence ends this dictation (switch in the panel; on for every new dictation). */
+    private var autoStop by mutableStateOf(true)
+    /** Recording time for the panel (elapsedRealtime): from ready to the end of recording. */
+    private var startedAt by mutableStateOf<Long?>(null)
+    private var endedAt by mutableStateOf<Long?>(null)
     private var languagesOpen by mutableStateOf(false)
     /** Changes when the language changes (the panel re-reads the settings). */
     private var prefsRev by mutableStateOf(0)
@@ -198,6 +186,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     private fun start() {
         cancel(keepPartial = true)
         partial = ""; message = ""; level = 0f; heard = false
+        autoStop = true; startedAt = null; endedAt = null
         val model = ModelStore.active(this)
         if (model == null) { fail(getString(R.string.err_no_model)); return }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -217,6 +206,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
                 Recognition.Options(partialResults = true, silenceMs = Prefs.silenceMs(this), fixer = Prefs.fixer(this)),
                 events,
             )
+            r.endpointing = autoStop // the switch may have been flipped while the microphone was starting
             recognition = r
             log("keyboard: dictation ${request.source}→${request.target}")
             r.start()
@@ -238,13 +228,14 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     }
 
     private fun fail(why: String) {
+        if (startedAt != null && endedAt == null) endedAt = SystemClock.elapsedRealtime()
         message = why
         phase = Phase.Failed
         level = 0f
     }
 
     private val events = object : Recognition.Listener {
-        override fun onReady() { phase = Phase.Listening }
+        override fun onReady() { phase = Phase.Listening; startedAt = SystemClock.elapsedRealtime() }
         override fun onBeginningOfSpeech() { heard = true; lastSpeechAt = SystemClock.elapsedRealtime() }
         override fun onRms(rmsDb: Float) {
             level = ((rmsDb + 2) / 12).coerceIn(0f, 1f)
@@ -254,7 +245,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
             partial = text
             currentInputConnection?.setComposingText(DictationText.prepare(before, text), 1)
         }
-        override fun onEndOfSpeech() { phase = Phase.Transcribing; level = 0f; releaseMic() }
+        override fun onEndOfSpeech() { phase = Phase.Transcribing; level = 0f; endedAt = SystemClock.elapsedRealtime(); releaseMic() }
         override fun onResult(text: String) {
             recognition = null
             currentInputConnection?.commitText(DictationText.prepare(before, text), 1)
@@ -283,46 +274,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         if (!switchToPreviousInputMethod()) log("keyboard: no previous keyboard")
     }
 
-    private fun backspace() {
-        val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-    }
-
     // ---- panel ----
-
-    /**
-     * Backspace: a tap deletes one character, holding keeps deleting (repeating after 0.4 s, then faster)
-     * until the key is released.
-     */
-    @Composable
-    private fun BackspaceKey() {
-        val scope = rememberCoroutineScope()
-        val view = LocalView.current
-        Box(
-            Modifier.size(56.dp).clip(CircleShape).pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    backspace()
-                    val repeat = scope.launch {
-                        delay(400)
-                        var n = 0
-                        while (isActive) {
-                            backspace()
-                            n++
-                            delay(if (n < 15) 70 else 35)
-                        }
-                    }
-                    waitForUpOrCancellation()
-                    repeat.cancel()
-                }
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("⌫", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-        }
-    }
 
     @Composable
     private fun Panel() {
@@ -349,7 +301,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         MicButton(
                             active = listening, level = level,
-                            countdown = rememberSilenceCountdown(listening, heard, lastSpeechAt, Prefs.silenceMs(this@VoiceImeService)),
+                            countdown = rememberSilenceCountdown(listening && autoStop, heard, lastSpeechAt, Prefs.silenceMs(this@VoiceImeService)),
                             onClick = {
                                 when (phase) {
                                     Phase.Listening -> recognition?.stop()
@@ -358,10 +310,20 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
                                 }
                             },
                             size = 96.dp,
+                            stop = listening && !autoStop,
                         )
                     }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BackspaceKey() }
+                    // whether silence ends the dictation (only while it can still matter)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (phase == Phase.Starting || listening) AutoStopToggle(autoStop, onToggle = { on ->
+                            autoStop = on
+                            recognition?.endpointing = on
+                            // switched back on: the countdown starts from now, like the silence in the recognizer
+                            if (on) lastSpeechAt = SystemClock.elapsedRealtime()
+                        }, size = 56.dp)
+                    }
                 }
+                if (startedAt != null && (listening || phase == Phase.Transcribing)) ElapsedTime(startedAt, endedAt)
                 Text(
                     when (phase) {
                         Phase.Failed -> message

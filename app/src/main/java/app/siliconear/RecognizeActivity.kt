@@ -72,8 +72,11 @@ import app.siliconear.speech.Extras
 import app.siliconear.speech.Recognition
 import app.siliconear.speech.RequestResolver
 import app.siliconear.speech.SiliconEarRecognitionService
+import app.siliconear.speech.OwnSession
 import app.siliconear.ui.KeepScreenOn
 import app.siliconear.ui.MicButton
+import app.siliconear.ui.AutoStopToggle
+import app.siliconear.ui.ElapsedTime
 import app.siliconear.ui.rememberSilenceCountdown
 
 /**
@@ -93,6 +96,11 @@ class RecognizeActivity : ComponentActivity() {
     /** Speech has started; since [lastSpeechAt] (elapsedRealtime) it's silent – countdown to the end of listening. */
     private var heard by mutableStateOf(false)
     private var lastSpeechAt by mutableLongStateOf(0L)
+    /** Silence ends this dictation (switch in the panel; on for every new dictation). */
+    private var autoStop by mutableStateOf(true)
+    /** Recording time for the panel (elapsedRealtime): from ready to the end of recording. */
+    private var startedAt by mutableStateOf<Long?>(null)
+    private var endedAt by mutableStateOf<Long?>(null)
     /** The same silence length the service uses (from the app, otherwise the setting). */
     private val silenceMs by lazy {
         intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, Prefs.silenceMs(this)).coerceIn(300L, 30_000L)
@@ -155,6 +163,8 @@ class RecognizeActivity : ComponentActivity() {
     private fun listen() {
         listening = true
         text = ""; message = ""; level = 0f; heard = false; phase = Phase.Starting
+        autoStop = true; OwnSession.autoStop = true
+        startedAt = null; endedAt = null
         // The caller's extras unchanged (language, translation, silence), plus partial results for the panel.
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         intent.extras?.let { request.putExtras(it) }
@@ -165,14 +175,14 @@ class RecognizeActivity : ComponentActivity() {
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) { phase = Phase.Listening }
+        override fun onReadyForSpeech(params: Bundle?) { phase = Phase.Listening; startedAt = SystemClock.elapsedRealtime() }
         override fun onBeginningOfSpeech() { heard = true; lastSpeechAt = SystemClock.elapsedRealtime() }
         override fun onRmsChanged(rmsdB: Float) {
             level = ((rmsdB + 2) / 12).coerceIn(0f, 1f)
             if (rmsdB > Recognition.SPEECH_RMS_DB) lastSpeechAt = SystemClock.elapsedRealtime()
         }
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() { phase = Phase.Transcribing; level = 0f }
+        override fun onEndOfSpeech() { phase = Phase.Transcribing; level = 0f; endedAt = SystemClock.elapsedRealtime() }
         override fun onPartialResults(partialResults: Bundle?) {
             partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { text = it }
         }
@@ -199,6 +209,7 @@ class RecognizeActivity : ComponentActivity() {
 
     private fun fail(result: Int, why: String) {
         listening = false
+        if (startedAt != null && endedAt == null) endedAt = SystemClock.elapsedRealtime()
         failResult = result
         message = why
         phase = Phase.Failed
@@ -280,13 +291,26 @@ class RecognizeActivity : ComponentActivity() {
                     )
                     if (languages.isNotEmpty()) Text(languages, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     MicButton(active = phase == Phase.Listening, level = level,
-                        countdown = rememberSilenceCountdown(phase == Phase.Listening, heard, lastSpeechAt, silenceMs), onClick = {
+                        countdown = rememberSilenceCountdown(phase == Phase.Listening && autoStop, heard, lastSpeechAt, silenceMs), onClick = {
                         when (phase) {
                             Phase.Listening -> recognizer.stopListening()
                             Phase.Failed -> listen()
                             else -> {}
                         }
-                    })
+                    }, stop = phase == Phase.Listening && !autoStop)
+                    if (phase != Phase.Failed) Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        if (startedAt != null) ElapsedTime(startedAt, endedAt)
+                        if (phase == Phase.Starting || phase == Phase.Listening) AutoStopToggle(autoStop, onToggle = { on ->
+                            autoStop = on
+                            OwnSession.autoStop = on
+                            // switched back on: the countdown starts from now, like the silence in the service
+                            if (on) lastSpeechAt = SystemClock.elapsedRealtime()
+                        })
+                    }
                     Text(
                         when {
                             phase == Phase.Failed -> message

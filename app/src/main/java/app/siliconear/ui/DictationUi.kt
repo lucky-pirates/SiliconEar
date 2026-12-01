@@ -25,6 +25,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -57,10 +59,11 @@ fun rememberSilenceCountdown(listening: Boolean, heard: Boolean, lastSpeechAt: L
 
 /**
  * Microphone button: pulses with the level [level] (0..1); during silence a countdown [countdown] runs
- * around it (the arc shrinks until listening ends; null = hidden).
+ * around it (the arc shrinks until listening ends; null = hidden). [stop] shows a stop sign instead of the
+ * microphone (silence doesn't end recording, the button does).
  */
 @Composable
-fun MicButton(active: Boolean, level: Float, countdown: Float?, onClick: () -> Unit, size: Dp = 112.dp) {
+fun MicButton(active: Boolean, level: Float, countdown: Float?, onClick: () -> Unit, size: Dp = 112.dp, stop: Boolean = false) {
     val pulse by animateFloatAsState(if (active) 1f + level * 0.45f else 1f, spring(stiffness = 400f), label = "pulz")
     val ring by animateFloatAsState(if (countdown != null) 1f else 0f, tween(180), label = "countdown")
     val arcColor = MaterialTheme.colorScheme.primary
@@ -88,8 +91,10 @@ fun MicButton(active: Boolean, level: Float, countdown: Float?, onClick: () -> U
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
+            // Without the silence ending only the button ends recording: it shows a stop sign.
             Icon(
-                painterResource(R.drawable.ic_mic), contentDescription = androidx.compose.ui.res.stringResource(R.string.sec_microphone),
+                painterResource(if (stop) R.drawable.ic_stop else R.drawable.ic_mic),
+                contentDescription = androidx.compose.ui.res.stringResource(if (stop) R.string.dict_stop_recording else R.string.sec_microphone),
                 tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(unit * 30f),
             )
@@ -149,5 +154,52 @@ fun KeepScreenOn(on: Boolean) {
         view.keepScreenOn = on
         onDispose { view.keepScreenOn = false }
     }
+}
+
+/**
+ * Recording time ("0:42"), from [startedAt] (elapsedRealtime, null = not recording yet) until [endedAt]
+ * (null = still recording; the time runs in the accent colour).
+ */
+@Composable
+fun ElapsedTime(startedAt: Long?, endedAt: Long?) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(startedAt, endedAt) {
+        while (startedAt != null && endedAt == null) {
+            now = SystemClock.elapsedRealtime()
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    val ms = if (startedAt == null) 0L else ((endedAt ?: now) - startedAt).coerceAtLeast(0L)
+    val time = formatElapsed(ms)
+    val label = androidx.compose.ui.res.stringResource(R.string.dict_elapsed)
+    androidx.compose.material3.Text(
+        time,
+        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+        color = if (startedAt != null && endedAt == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { contentDescription = "$label $time" },
+    )
+}
+
+/**
+ * Whether silence ends the dictation, as an icon: a stopwatch with a marked span (like the countdown ring) on a tonal background when on, crossed out
+ * when off (then only the stop button ends recording).
+ */
+@Composable
+fun AutoStopToggle(on: Boolean, onToggle: (Boolean) -> Unit, size: Dp = 48.dp) {
+    androidx.compose.material3.FilledTonalIconToggleButton(
+        checked = on, onCheckedChange = onToggle, modifier = Modifier.size(size),
+    ) {
+        Icon(
+            painterResource(if (on) R.drawable.ic_stopwatch else R.drawable.ic_stopwatch_off),
+            contentDescription = androidx.compose.ui.res.stringResource(R.string.dict_auto_stop),
+            modifier = Modifier.size(size * 0.5f),
+        )
+    }
+}
+
+/** 0:07, 12:34, 1:02:03 */
+fun formatElapsed(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 

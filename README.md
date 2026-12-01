@@ -28,7 +28,9 @@ the network is used only to download models.
   [Hugging Face](https://huggingface.co/lucky-pirates/SiliconEar) (resumable, verified, foreground
   service) or imported from a folder.
 - **Speech detection** that adapts to background noise (works in a car), end of speech after a
-  configurable silence, leading silence is not transcribed, long speech is split at pauses.
+  configurable silence (0.5–30 s), leading silence is not transcribed, long speech is split at pauses.
+  In the dictation dialog and the voice keyboard a stopwatch button switches the silence ending off for
+  one dictation (then the stop button ends it), next to the recording time.
 - **Microphone choice**: automatic, or a chosen built-in, wired, USB or Bluetooth microphone.
 - **Text fixes**: user corrections ("recognized → replace with") and a dictionary of words and names
   to keep in exactly that form.

@@ -97,7 +97,10 @@ class SiliconEarRecognitionService : RecognitionService() {
         currentCallback = callback
         Microphones.prepare(this, choice, ::log) { ready ->
             if (currentCallback !== callback) return@prepare // cancelled in the meantime
-            begin(Recognition(model, request, AudioInput.Mic(recordContext, ready), options, listener), callback)
+            val r = Recognition(model, request, AudioInput.Mic(recordContext, ready), options, listener)
+            // SiliconEar's own dictation dialog may switch the silence ending while it listens.
+            if (callback.callingUid == android.os.Process.myUid()) OwnSession.attach(r)
+            begin(r, callback)
             watchMicSession(callback)
         }
     }
@@ -160,6 +163,7 @@ class SiliconEarRecognitionService : RecognitionService() {
     }
 
     private fun finish() {
+        OwnSession.detach(current)
         current?.cancel()
         current = null
         currentCallback = null

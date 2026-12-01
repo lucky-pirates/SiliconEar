@@ -1,5 +1,7 @@
 package app.siliconear
 
+import kotlin.math.roundToInt
+import androidx.compose.material3.Slider
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -275,12 +277,25 @@ private fun InputRows() {
     SettingRow(stringResource(R.string.sec_microphone), help = stringResource(R.string.mic_hint)) {
         Picker(current, labels) { i -> Prefs.setMicrophone(c, keys[i]); selected = keys[i] }
     }
-    var silence by remember { mutableStateOf(Prefs.silenceMs(c)) }
-    val options = listOf(1_000L, 1_500L, 2_000L, 3_000L, 5_000L, 10_000L)
-    fun label(ms: Long) = if (ms % 1000 == 0L) "${ms / 1000} s" else "%.1f s".format(ms / 1000f)
-    SettingRow(stringResource(R.string.end_after_silence), help = stringResource(R.string.end_hint)) {
-        Picker(label(silence), options.map(::label)) { i -> Prefs.setSilenceMs(c, options[i]); silence = options[i] }
+    // A slider over these steps: finer where a difference is felt (short pauses), coarser up to 30 s.
+    val options = remember {
+        (1..10).map { it * 500L } + (6..10).map { it * 1_000L } + listOf(12_000L, 15_000L, 20_000L, 25_000L, 30_000L)
     }
+    var silence by remember { mutableStateOf(Prefs.silenceMs(c)) }
+    fun label(ms: Long) = if (ms % 1000 == 0L) "${ms / 1000} s" else "%.1f s".format(ms / 1000f)
+    val index = options.indexOfFirst { it >= silence }.let { if (it < 0) options.lastIndex else it }
+    SettingRow(stringResource(R.string.end_after_silence), help = stringResource(R.string.end_hint)) {
+        Text(label(options[index]), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 12.dp))
+    }
+    Slider(
+        value = index.toFloat(),
+        onValueChange = { v -> silence = options[v.roundToInt().coerceIn(0, options.lastIndex)] },
+        onValueChangeFinished = { Prefs.setSilenceMs(c, silence) },
+        valueRange = 0f..options.lastIndex.toFloat(),
+        steps = options.size - 2,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

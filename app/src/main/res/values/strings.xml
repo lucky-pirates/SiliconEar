@@ -196,4 +196,7 @@
     <string name="lang_list_detects">Detects the spoken language itself.</string>
     <string name="lang_list_pivot">Translation: from %1$s into every language and from every language into %1$s.</string>
     <string name="lang_list_into">Translation into %1$s.</string>
+    <string name="dict_auto_stop">Stop on silence</string>
+    <string name="dict_stop_recording">Stop recording</string>
+    <string name="dict_elapsed">Recording time</string>
 </resources>

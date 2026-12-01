@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- stopwatch: dial, crown, and a marked span of time like the silence countdown ring -->
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M4.5,13.5A7.5,7.5 0 1,0 19.5,13.5A7.5,7.5 0 1,0 4.5,13.5 M10,2.5H14 M12,2.5V6 M18.2,6.8L19.6,5.4" />
+    <path android:fillColor="#FF000000"
+        android:pathData="M12,13.5L12,8.5A5,5 0 0,1 16.33,16Z" />
+</vector>

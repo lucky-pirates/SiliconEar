@@ -81,6 +81,20 @@ class Recognition(
     /** Finished (result, error or cancelled). */
     val done get() = finished
 
+    /**
+     * Whether silence (and no speech at all) ends recording; the dictation windows switch it while
+     * listening. Switched back on, silence is counted from that moment, so an earlier pause doesn't
+     * end the dictation at once.
+     */
+    @Volatile var endpointing: Boolean = options.endpointing
+        set(value) {
+            if (value && !field) rearm = true
+            field = value
+        }
+    @Volatile private var rearm = false
+    /** Stream time from which silence and "no speech yet" are counted (see [endpointing]). */
+    private var silenceFrom = 0L
+
     fun start() {
         model.preload()
         post { listener.onReady() }
@@ -135,9 +149,11 @@ class Recognition(
             }
             splitter.write(pcm)
         }
-        if (!options.endpointing) return true
-        if (gate.heard && elapsedMs - lastSpeechMs >= options.silenceMs && elapsedMs >= options.minLengthMs) return false
-        if (!gate.heard && elapsedMs >= options.noSpeechMs) return false
+        if (rearm) { rearm = false; silenceFrom = elapsedMs }
+        if (!endpointing) return true
+        val quietSince = maxOf(lastSpeechMs, silenceFrom)
+        if (gate.heard && elapsedMs - quietSince >= options.silenceMs && elapsedMs >= options.minLengthMs) return false
+        if (!gate.heard && elapsedMs - silenceFrom >= options.noSpeechMs) return false
         return true
     }
 
@@ -146,7 +162,7 @@ class Recognition(
         if (error != null) { fail(error, message ?: "chyba zvuku"); return }
         post { if (!finished) listener.onEndOfSpeech() }
         if (!gate.heard) {
-            fail(if (options.endpointing) SpeechRecognizer.ERROR_SPEECH_TIMEOUT else SpeechRecognizer.ERROR_NO_MATCH, "no speech heard")
+            fail(if (endpointing) SpeechRecognizer.ERROR_SPEECH_TIMEOUT else SpeechRecognizer.ERROR_NO_MATCH, "no speech heard")
             return
         }
         splitter.finish()

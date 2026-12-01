@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.7] - 2026-12-01
+
+### Added
+- Dictation dialog and voice keyboard: recording time under the microphone, and a stopwatch button that
+  switches off ending on silence for the current dictation. Switched off, the microphone becomes a stop
+  button and only it ends recording; switched back on, silence is counted from that moment.
+- "Stop after silence" in settings is a slider from 0.5 to 30 s.
+
+### Changed
+- The voice keyboard's backspace key gave its place to the stopwatch button.
+
 ## [0.2.6] - 2026-12-01
 
 ### Fixed

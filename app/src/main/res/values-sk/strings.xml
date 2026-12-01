@@ -195,4 +195,7 @@
     <string name="lang_list_detects">Jazyk reči rozpozná sám.</string>
     <string name="lang_list_pivot">Preklad: z jazyka %1$s do všetkých a zo všetkých do jazyka %1$s.</string>
     <string name="lang_list_into">Preklad do jazyka %1$s.</string>
+    <string name="dict_auto_stop">Koniec po tichu</string>
+    <string name="dict_stop_recording">Zastaviť nahrávanie</string>
+    <string name="dict_elapsed">Čas nahrávania</string>
 </resources>
