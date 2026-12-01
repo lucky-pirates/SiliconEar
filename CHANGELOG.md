@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.10] - 2026-12-01
+
+### Removed
+- Google Play services: the speech runtime (LiteRT) brought in Play for On-device AI, a way to deliver
+  models as Google Play asset packs, together with Google Play services entries in the manifest. SiliconEar
+  never used it (models come from Hugging Face); it is left out, so app stores no longer list the app as
+  requiring Google services.
+
 ## Models – 2026-12-01
 
 - NVIDIA Canary 1B v2 (CPU, float16): the CPU variant with the original weights (2.2 GB, about 5 GB of

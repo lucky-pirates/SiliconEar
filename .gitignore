@@ -22,5 +22,6 @@ keystore.properties
 *.p12
 *.pem
 *.key
-.env
+.env*
 __pycache__/
+.env

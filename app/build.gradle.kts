@@ -21,8 +21,8 @@ android {
         // the Google Tensor NPU runtime needs at least 31. Pixel 10 ships with Android 16+.
         minSdk = 34
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.2.9"
+        versionCode = 12
+        versionName = "0.2.10"
         // TPU transcription (LiteRT NPU) is arm64 only.
         ndk { abiFilters.add("arm64-v8a") }
     }
@@ -71,6 +71,15 @@ dependencies {
     // The version must match the model compiler (ai-edge-litert 2.3.0).
     implementation("com.google.ai.edge.litert:litert:2.3.0")
     implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.3.0")
+}
+
+// LiteRT pulls in Play for On-device AI (model delivery as Google Play asset packs) and with it Google Play
+// services. SiliconEar downloads its models itself, so it is left out: no Play services in the APK or manifest.
+configurations.configureEach {
+    exclude(group = "com.google.android.play", module = "ai-delivery")
+}
+
+dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // org.json in unit tests on the PC (Android only has empty stubs in tests).
