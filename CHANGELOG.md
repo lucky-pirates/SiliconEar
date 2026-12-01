@@ -1,5 +1,10 @@
 # Changelog
 
+## Models – 2026-12-01
+
+- NVIDIA Canary 1B v2 (CPU, float16): the CPU variant with the original weights (2.2 GB, about 5 GB of
+  memory). The int8 variant is now called NVIDIA Canary 1B v2 (CPU, int8).
+
 ## [0.2.9] - 2026-12-01
 
 ### Fixed

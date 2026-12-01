@@ -56,13 +56,15 @@ the network is used only to download models.
 | Model | Engine | Runs on | Languages |
 |---|---|---|---|
 | NVIDIA Canary 1B v2 | `canary-v2` | TPU, Google Tensor G5 | 25 European languages; translation to and from English |
-| NVIDIA Canary 1B v2 (CPU) | `canary-v2` | CPU, any arm64 phone (int8 weights, 1.1 GB) | the same; considerably slower than on the TPU |
+| NVIDIA Canary 1B v2 (CPU, int8) | `canary-v2` | CPU, any arm64 phone; 1.1 GB, about 1.5 GB of memory | the same; considerably slower than on the TPU |
+| NVIDIA Canary 1B v2 (CPU, float16) | `canary-v2` | CPU, any arm64 phone; 2.2 GB, about 5 GB of memory | the same, with the original weights |
 | NVIDIA Parakeet TDT 0.6B v3 | `parakeet-tdt` | encoder on TPU (Tensor G5), decoder on CPU | 25 European languages, detected automatically |
 | OpenAI Whisper large-v3-turbo | `whisper` | encoder on TPU (Tensor G5), decoder on CPU | 99 languages, detected or chosen |
 | OpenAI Whisper base | `whisper` | CPU, any arm64 phone | 99 languages, detected or chosen; translation into English |
 
-For Slovak, NVIDIA Canary 1B v2 works best – on phones without the Tensor G5 its CPU variant, which
-gives practically the same text.
+For Slovak, NVIDIA Canary 1B v2 works best – on phones without the Tensor G5 one of its CPU variants.
+The int8 one is a quarter of the original size and gives practically the same text; the float16 one keeps
+the original weights (the size of the TPU model) for phones with plenty of memory.
 
 Models are not part of this repository. The converted models are published on Hugging Face under the
 Apache 2.0 license; the attribution and license terms of the original models apply as well (NVIDIA
@@ -71,8 +73,8 @@ Canary and Parakeet: CC-BY-4.0, OpenAI Whisper: MIT). See [NOTICE](NOTICE).
 ## Requirements
 
 - Android 14 or newer, arm64.
-- TPU models: a phone with Google Tensor G5 (Pixel 10 series). CPU models run on any arm64 phone; a
-  1B model on the CPU wants a recent phone with enough memory (about 2 GB free).
+- TPU models: a phone with Google Tensor G5 (Pixel 10 series). CPU models run on any arm64 phone; Canary
+  on the CPU wants a recent phone with enough free memory (int8 about 1.5 GB, float16 about 5 GB).
 
 ## How speech detection works
 
@@ -164,8 +166,9 @@ Transformers (features and full transcription) and write `model.json`:
 - `tools/models/whisper/export_whisper.py` – Whisper for the CPU (log-mel computed inside the encoder model).
 - `tools/models/parakeet/export_parakeet.py` – Parakeet TDT (encoder for the TPU, decoder and joint network for the CPU).
 
-The CPU variant of Canary is the same float model as the TPU one before compilation, with weights quantized
-to int8 (`ai-edge-quantizer`, `dynamic_wi8_afp32`).
+The CPU variants of Canary are the same float model as the TPU one before compilation, with weights
+quantized to int8 (`ai-edge-quantizer`, `dynamic_wi8_afp32`) or stored as float16 (`float_casting`; the
+CPU expands them to float32 when loading, hence the memory).
 
 TPU models are compiled ahead of time for Google Tensor G5 with the Google Tensor SDK (available after
 registration; the SDK may not be redistributed and its license does not allow publishing performance
