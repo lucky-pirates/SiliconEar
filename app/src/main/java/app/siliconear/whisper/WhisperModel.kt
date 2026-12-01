@@ -34,7 +34,7 @@ class WhisperModel(
         const val ENGINE = "whisper"
         /** Whisper on the CPU runs on its own thread; a model with TPU parts shares the TPU thread with the others. */
         private val cpuThread = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-cpu") }
-        private fun note(m: String) = android.util.Log.i("SiliconEar", m)
+        private fun note(m: String) = app.siliconear.AppLog.i(m)
     }
 
     private val app = context.applicationContext

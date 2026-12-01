@@ -16,7 +16,6 @@ import android.speech.RecognitionService
 import android.speech.RecognitionSupport
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.util.Log
 import app.siliconear.MainActivity
 import app.siliconear.Prefs
 import app.siliconear.model.Languages
@@ -37,7 +36,7 @@ class SiliconEarRecognitionService : RecognitionService() {
     private var currentCallback: Callback? = null
     private var bluetooth = false
 
-    private fun log(m: String) = Log.i("SiliconEar", m)
+    private fun log(m: String) = app.siliconear.AppLog.i(m)
 
     override fun onStartListening(intent: Intent, callback: Callback) {
         if (currentCallback != null) { callback.safe { error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY) }; return }

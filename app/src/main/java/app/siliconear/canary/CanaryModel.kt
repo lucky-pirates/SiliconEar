@@ -19,7 +19,9 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Canary 1B v2 transcription fully on the TPU: encoder → cross-attention → prompt at once → decoder steps.
+ * Canary 1B v2 transcription: encoder → cross-attention → prompt at once → decoder steps. Fully on the TPU
+ * (models compiled for Google Tensor), or fully on the CPU for phones without it (manifest accelerator "cpu",
+ * int8 weights).
  *
  * The model is loaded on first use ([preload]) and stays in memory for [keepLoadedMs] after the last
  * use, then it is released (~1.5 GB RAM). All TPU models run on one thread, "siliconear-tpu",
@@ -40,6 +42,8 @@ class CanaryModel(
 
         /** One thread for the TPU, shared by all models. */
         internal val tpu = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-tpu") }
+        /** The CPU variant runs on its own thread (it doesn't hold up the TPU models). */
+        private val cpuThread = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-canary-cpu") }
         @Volatile var log: (String) -> Unit = {}
 
         /**
@@ -60,12 +64,14 @@ class CanaryModel(
 
         /** Always to logcat, and to the in-app log when it is open. */
         internal fun note(m: String) {
-            android.util.Log.i("SiliconEar", m)
+            app.siliconear.AppLog.i(m)
             log(m)
         }
     }
 
     private val app = context.applicationContext
+    private val onCpu = manifest.accelerator == "cpu"
+    private val exec = if (onCpu) cpuThread else tpu
     private val cfg = manifest.engineConfig
     private val frames = cfg.getInt("frames")
     private val encLen = cfg.getInt("encoderPositions")
@@ -80,7 +86,7 @@ class CanaryModel(
     private var vocab: List<String> = emptyList()
 
     private class Loaded(
-        val env: Environment,
+        val env: Environment?,
         val enc: CompiledModel, val cross: CompiledModel, val step: CompiledModel, val prefill: CompiledModel,
     ) {
         val ei: List<TensorBuffer> = enc.createInputBuffers()    // features, mask
@@ -93,20 +99,20 @@ class CanaryModel(
         fun close() {
             (ei + eo + si + so + pi + po).forEach { runCatching { it.close() } }
             listOf(enc, cross, step, prefill).forEach { runCatching { it.close() } }
-            runCatching { env.close() }
+            runCatching { env?.close() }
         }
     }
 
     private fun path(role: String) = File(dir, manifest.file(role).name)
 
     override fun preload(): Future<*> =
-        tpu.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: loading failed: ${it.message}") } }
+        exec.submit { runCatching { ensureLoaded() }.onFailure { note("${manifest.id}: loading failed: ${it.message}") } }
 
     override fun transcribe(pcm: ShortArray, request: SpeechModel.Request): Future<String> =
-        tpu.submit<String> { run(pcm, request) }
+        exec.submit<String> { run(pcm, request) }
 
     override fun release() {
-        tpu.submit { closeLoaded() }
+        exec.submit { closeLoaded() }
     }
 
     private fun ensureLoaded(): Loaded {
@@ -118,13 +124,19 @@ class CanaryModel(
             vocab = path("vocab").readText().split('\n')
         }
         val t0 = SystemClock.elapsedRealtime()
-        val env = Environment.create(BuiltinNpuAcceleratorProvider(app, NpuCompatibilityChecker.GoogleTensor))
-        val npu = CompiledModel.Options(Accelerator.NPU)
-        fun model(role: String) = CompiledModel.create(path(role).absolutePath, npu, env)
+        val env = if (onCpu) null else Environment.create(BuiltinNpuAcceleratorProvider(app, NpuCompatibilityChecker.GoogleTensor))
+        val cacheDir = File(app.cacheDir, "xnnpack").apply { mkdirs() }
+        fun model(role: String): CompiledModel {
+            if (env != null) return CompiledModel.create(path(role).absolutePath, CompiledModel.Options(Accelerator.NPU), env)
+            val o = CompiledModel.Options(Accelerator.CPU)
+            o.cpuOptions = CompiledModel.CpuOptions(Runtime.getRuntime().availableProcessors().coerceIn(2, 4), null,
+                File(cacheDir, "${manifest.id}-$role.cache").absolutePath)
+            return CompiledModel.create(path(role).absolutePath, o)
+        }
         val l = try {
             Loaded(env, model("encoder"), model("cross"), model("step"), model("prefill"))
         } catch (t: Throwable) {
-            runCatching { env.close() }
+            runCatching { env?.close() }
             throw t
         }
         loaded = l
@@ -135,7 +147,7 @@ class CanaryModel(
 
     private fun scheduleUnload() {
         unload?.cancel(false)
-        unload = tpu.schedule({ note("${manifest.id}: models released after inactivity"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
+        unload = exec.schedule({ note("${manifest.id}: models released after inactivity"); closeLoaded() }, keepLoadedMs, TimeUnit.MILLISECONDS)
     }
 
     private fun closeLoaded() {
@@ -170,8 +182,11 @@ class CanaryModel(
         // updates it in place (each output depends only on the same input position, which the TPU has read).
         // Switching between buffers made the TPU runtime re-attach them on every step ("ThrBufferHandle does
         // not match the attached buffer", twice per token in logcat) for the same result.
-        val cache = l.si[2]
-        l.prefill.run(listOf(l.pi[0], l.si[3], l.si[4]), listOf(l.po[0], cache))
+        // On the CPU the step's input and output must not be the same memory (the kernels write while they read),
+        // so there the cache alternates between buffers as before.
+        var cacheIn = if (onCpu) l.po[1] else l.si[2]
+        var cacheOut = if (onCpu) l.so[1] else l.si[2]
+        l.prefill.run(listOf(l.pi[0], l.si[3], l.si[4]), listOf(l.po[0], cacheIn))
         var tok = l.po[0].readInt()[0]
         dumpDir?.let { d ->
             val p = "piece${dumpCount++}_"
@@ -190,7 +205,12 @@ class CanaryModel(
             out += tok
             l.si[0].writeInt(intArrayOf(tok))
             l.si[1].writeInt(intArrayOf(pos))
-            l.step.run(listOf(l.si[0], l.si[1], cache, l.si[3], l.si[4]), listOf(l.so[0], cache))
+            l.step.run(listOf(l.si[0], l.si[1], cacheIn, l.si[3], l.si[4]), listOf(l.so[0], cacheOut))
+            if (onCpu) {
+                val tmp = cacheIn; cacheIn = cacheOut; cacheOut = tmp
+                // The first step reads the prompt's cache; after that two step buffers alternate.
+                if (cacheOut === l.po[1]) cacheOut = l.si[2]
+            }
             tok = l.so[0].readInt()[0]
             pos++
         }

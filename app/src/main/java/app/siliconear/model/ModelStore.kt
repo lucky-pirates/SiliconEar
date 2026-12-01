@@ -265,7 +265,7 @@ object ModelStore {
     private fun migrateLegacy(c: Context, log: (String) -> Unit) {
         val old = File(c.filesDir, "canary")
         if (!old.isDirectory) return
-        val m = catalog(c).firstOrNull { it.engine == CanaryModel.ENGINE } ?: return
+        val m = catalog(c).firstOrNull { it.id == "canary-1b-v2-g5" } ?: return // the old location held only the TPU Canary
         val dst = dir(c, m.id)
         val big = m.files.filter { !bundled(c, m, it.name) }
         if (!dst.exists() && big.all { File(old, it.name).length() == it.size }) {

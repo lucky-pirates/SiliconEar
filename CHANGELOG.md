@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.8] - 2026-12-01
+
+### Added
+- NVIDIA Canary 1B v2 for the CPU (int8 weights, 1.1 GB) for phones without the Tensor G5 TPU.
+- Troubleshooting log in Settings: on for an hour, a day or until switched off; private, at most 2 MB,
+  never the recognized text; shared only with the Share log button.
+
+### Changed
+- Voice keyboard and dictation dialog: dictation goes on when the screen turns off, under a notification
+  with a Stop button, instead of keeping the screen on. The keyboard inserts the text when its field is
+  back, never into another field; if another field comes first, the text goes to the clipboard.
+
 ## [0.2.7] - 2026-12-01
 
 ### Added

@@ -165,6 +165,8 @@ private fun Settings() {
 
         if (active != null) Group(stringResource(R.string.sec_tools)) { ToolRows() }
 
+        Group(stringResource(R.string.sec_troubleshoot), help = stringResource(R.string.log_help)) { LogRows() }
+
         // footer: one line about the app, links to the source code and the author
         Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(R.string.about_app), style = MaterialTheme.typography.bodySmall,
@@ -347,6 +349,40 @@ private fun ToolRows() {
     }
     SettingRow(stringResource(R.string.action_transcribe_file), help = stringResource(R.string.file_hint)) {
         TextButton(onClick = { pickAudio.launch(arrayOf("audio/*", "video/*", "application/ogg")) }) { Text(stringResource(R.string.file_pick)) }
+    }
+}
+
+@Composable
+private fun LogRows() {
+    val c = LocalContext.current
+    var rev by remember { mutableStateOf(0) }
+    val until = remember(rev) { AppLog.until() }
+    val on = remember(rev) { AppLog.enabled() }
+    val hasLog = remember(rev) { AppLog.hasLog(c) }
+    val options = listOf(
+        0L to stringResource(R.string.log_off), 3_600_000L to stringResource(R.string.log_hour),
+        86_400_000L to stringResource(R.string.log_day), AppLog.FOREVER to stringResource(R.string.log_forever),
+    )
+    val current = when {
+        !on -> options[0].second
+        until == AppLog.FOREVER -> options[3].second
+        else -> stringResource(R.string.log_on_until,
+            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(until)))
+    }
+    SettingRow(stringResource(R.string.log_label)) {
+        Picker(current, options.map { it.second }) { i ->
+            val span = options[i].first
+            AppLog.setUntil(c, when (span) { 0L -> 0L; AppLog.FOREVER -> AppLog.FOREVER; else -> System.currentTimeMillis() + span })
+            rev++
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        if (!hasLog) Text(stringResource(R.string.log_empty), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+        TextButton(enabled = hasLog, onClick = { AppLog.clear(c); rev++ }) { Text(stringResource(R.string.log_clear)) }
+        TextButton(enabled = hasLog, onClick = {
+            AppLog.shareIntent(c)?.let { c.startActivity(Intent.createChooser(it, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text(stringResource(R.string.log_share)) }
     }
 }
 

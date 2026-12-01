@@ -33,7 +33,7 @@ class ParakeetModel(
 
     companion object {
         const val ENGINE = "parakeet-tdt"
-        private fun note(m: String) = android.util.Log.i("SiliconEar", m)
+        private fun note(m: String) = app.siliconear.AppLog.i(m)
     }
 
     private val app = context.applicationContext

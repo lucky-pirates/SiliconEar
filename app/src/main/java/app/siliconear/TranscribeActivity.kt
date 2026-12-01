@@ -153,7 +153,7 @@ class TranscribeActivity : ComponentActivity() {
                 }
                 override fun onError(code: Int, message: String) {
                     recognition = null
-                    android.util.Log.i("SiliconEar", "file: error $code ($message)")
+                    AppLog.i("file: error $code ($message)")
                     fail(if (code == SpeechRecognizer.ERROR_NO_MATCH) R.string.file_err_no_speech else R.string.file_err_failed)
                 }
             },

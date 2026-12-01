@@ -199,4 +199,20 @@
     <string name="dict_auto_stop">Stop on silence</string>
     <string name="dict_stop_recording">Stop recording</string>
     <string name="dict_elapsed">Recording time</string>
+    <string name="dict_channel">Dictation</string>
+    <string name="dict_title">Dictating</string>
+    <string name="dict_text">The microphone stays on while the screen is off.</string>
+    <string name="dict_stop">Stop</string>
+    <string name="kb_recovered">Text from the previous dictation is on the clipboard.</string>
+    <string name="sec_troubleshoot">Troubleshooting</string>
+    <string name="log_label">Troubleshooting log</string>
+    <string name="log_help">Records what the app does (model, languages, microphone, timings, errors) in a private file, never the recognized text. Share it when reporting a problem.</string>
+    <string name="log_off">Off</string>
+    <string name="log_hour">1 hour</string>
+    <string name="log_day">24 hours</string>
+    <string name="log_forever">Until turned off</string>
+    <string name="log_on_until">On until %1$s</string>
+    <string name="log_share">Share log</string>
+    <string name="log_clear">Delete log</string>
+    <string name="log_empty">No log yet</string>
 </resources>

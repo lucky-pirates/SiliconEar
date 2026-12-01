@@ -144,7 +144,7 @@ class Recognition(
         } else {
             val held = preroll.drain()
             if (held.isNotEmpty()) {
-                if (preroll.dropped > 0) android.util.Log.i("SiliconEar", "silence before speech skipped: ${"%.1f".format(preroll.dropped / rate.toFloat())} s")
+                if (preroll.dropped > 0) app.siliconear.AppLog.i("silence before speech skipped: ${"%.1f".format(preroll.dropped / rate.toFloat())} s")
                 held.forEach(splitter::write)
             }
             splitter.write(pcm)

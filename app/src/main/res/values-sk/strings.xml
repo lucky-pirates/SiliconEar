@@ -198,4 +198,20 @@
     <string name="dict_auto_stop">Koniec po tichu</string>
     <string name="dict_stop_recording">Zastaviť nahrávanie</string>
     <string name="dict_elapsed">Čas nahrávania</string>
+    <string name="dict_channel">Diktovanie</string>
+    <string name="dict_title">Diktujem</string>
+    <string name="dict_text">Mikrofón zostáva zapnutý aj pri zhasnutej obrazovke.</string>
+    <string name="dict_stop">Zastaviť</string>
+    <string name="kb_recovered">Text z predošlého diktovania je v schránke.</string>
+    <string name="sec_troubleshoot">Riešenie problémov</string>
+    <string name="log_label">Ladiaci záznam</string>
+    <string name="log_help">Zapisuje, čo aplikácia robí (model, jazyky, mikrofón, časy, chyby), do súkromného súboru, nikdy rozpoznaný text. Pri hlásení problému ho pošlite.</string>
+    <string name="log_off">Vypnutý</string>
+    <string name="log_hour">1 hodina</string>
+    <string name="log_day">24 hodín</string>
+    <string name="log_forever">Kým ho nevypnem</string>
+    <string name="log_on_until">Zapnutý do %1$s</string>
+    <string name="log_share">Poslať záznam</string>
+    <string name="log_clear">Zmazať záznam</string>
+    <string name="log_empty">Zatiaľ bez záznamu</string>
 </resources>

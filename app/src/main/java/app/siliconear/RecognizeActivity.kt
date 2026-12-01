@@ -1,5 +1,6 @@
 package app.siliconear
 
+import android.os.PowerManager
 import android.annotation.SuppressLint
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -73,7 +74,6 @@ import app.siliconear.speech.Recognition
 import app.siliconear.speech.RequestResolver
 import app.siliconear.speech.SiliconEarRecognitionService
 import app.siliconear.speech.OwnSession
-import app.siliconear.ui.KeepScreenOn
 import app.siliconear.ui.MicButton
 import app.siliconear.ui.AutoStopToggle
 import app.siliconear.ui.ElapsedTime
@@ -160,8 +160,15 @@ class RecognizeActivity : ComponentActivity() {
         }
     }
 
+    /** Stop button of the microphone notification: ends listening, what was said is transcribed. */
+    private val notificationStop: () -> Unit = { if (listening && !finished) recognizer.stopListening() }
+
+    /** The screen is off: the dialog is only hidden, the dictation goes on under the microphone notification. */
+    private fun screenOff() = !getSystemService(PowerManager::class.java).isInteractive
+
     private fun listen() {
         listening = true
+        DictationService.start(this, notificationStop)
         text = ""; message = ""; level = 0f; heard = false; phase = Phase.Starting
         autoStop = true; OwnSession.autoStop = true
         startedAt = null; endedAt = null
@@ -209,6 +216,7 @@ class RecognizeActivity : ComponentActivity() {
 
     private fun fail(result: Int, why: String) {
         listening = false
+        DictationService.stop(this, notificationStop)
         if (startedAt != null && endedAt == null) endedAt = SystemClock.elapsedRealtime()
         failResult = result
         message = why
@@ -219,6 +227,7 @@ class RecognizeActivity : ComponentActivity() {
     private fun deliver(results: ArrayList<String>, confidence: FloatArray?) {
         if (finished) return
         finished = true
+        DictationService.stop(this, notificationStop)
         val data = Intent()
             .putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, results)
             .putExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES, confidence ?: FloatArray(results.size) { 1f })
@@ -236,6 +245,7 @@ class RecognizeActivity : ComponentActivity() {
     private fun dismiss() {
         if (finished) return
         finished = true
+        DictationService.stop(this, notificationStop)
         recognizer.cancel()
         setResult(if (phase == Phase.Failed) failResult else Activity.RESULT_CANCELED)
         finish()
@@ -244,24 +254,25 @@ class RecognizeActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // The dialog is gone (home, another app): dictation is cancelled, the mic must not run without the panel.
-        if (!isChangingConfigurations && !finished) dismiss()
+        // Not when the screen went off: then the dictation goes on and the result reaches the app as usual.
+        if (!isChangingConfigurations && !finished && !(listening && screenOff())) dismiss()
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         // Another activity is on top (it may cover the panel while this one is only paused, e.g. a translucent
         // window of the calling app): the mic records under SiliconEar's permission, so it must stop too.
-        if (!isTopResumedActivity && listening && !isChangingConfigurations && !finished) dismiss()
+        if (!isTopResumedActivity && listening && !isChangingConfigurations && !finished && !screenOff()) dismiss()
     }
 
     override fun onDestroy() {
+        DictationService.stop(this, notificationStop)
         recognizer.destroy()
         super.onDestroy()
     }
 
     @Composable
     private fun Sheet(prompt: String?, languages: String) {
-        KeepScreenOn(phase != Phase.Failed)
         Box(
             Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.45f))

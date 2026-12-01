@@ -64,6 +64,10 @@ object Prefs {
     fun setImeReturn(c: Context, on: Boolean) = p(c).edit().putBoolean("imeReturn", on).apply()
 
     /** How long to keep the model in memory after the last transcription (min). 0 = release at once, -1 = always. */
+    /** Troubleshooting log on until (epoch ms, see [AppLog]). */
+    fun logUntil(c: Context): Long = p(c).getLong("logUntil", 0L)
+    fun setLogUntil(c: Context, until: Long) = p(c).edit().putLong("logUntil", until).apply()
+
     fun keepLoadedMinutes(c: Context): Int = p(c).getInt("keep", 15)
     fun setKeepLoadedMinutes(c: Context, min: Int) = p(c).edit().putInt("keep", min).apply()
     fun keepLoadedMs(c: Context): Long = keepLoadedMinutes(c).let { if (it < 0) Long.MAX_VALUE / 4 else it * 60_000L }

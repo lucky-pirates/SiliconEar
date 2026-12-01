@@ -1,5 +1,9 @@
 package app.siliconear.ime
 
+import app.siliconear.DictationService
+import android.os.PowerManager
+import android.content.ClipboardManager
+import android.content.ClipData
 import app.siliconear.R
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -7,7 +11,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
-import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.clickable
@@ -56,7 +59,6 @@ import app.siliconear.model.SpeechModel
 import app.siliconear.speech.AudioInput
 import app.siliconear.speech.Microphones
 import app.siliconear.speech.Recognition
-import app.siliconear.ui.KeepScreenOn
 import app.siliconear.ui.LanguageChips
 import app.siliconear.ui.MicButton
 import app.siliconear.ui.AutoStopToggle
@@ -102,8 +104,16 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     private var bluetooth = false
     /** Text before the cursor when dictation starts (spacing and capitals, see [DictationText]). */
     private var before: CharSequence? = null
+    /** The field the keyboard is in now ([editorKey]). */
+    private var currentEditor: String? = null
+    /** The dictation went on with the screen off (or another field in front): its field is away. */
+    private var background = false
+    /** A result whose field wasn't there: inserted when the field returns, else put on the clipboard. */
+    private var pendingText: String? = null
+    /** Stop button of the microphone notification: ends the dictation and transcribes what was said. */
+    private val notificationStop: () -> Unit = { recognition?.stop() }
 
-    private fun log(m: String) = Log.i("SiliconEar", m)
+    private fun log(m: String) = app.siliconear.AppLog.i(m)
 
     override fun onCreate() {
         super.onCreate()
@@ -127,9 +137,28 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         move(Lifecycle.Event.ON_RESUME)
         languagesOpen = false
         val editor = editorKey(editorInfo)
-        // A restart for the same field keeps the running dictation; any other field gets a new one, so speech
-        // meant for one field never lands in another (another app's field, or a field that became a password).
-        if (restarting && (recognition != null || phase == Phase.Starting) && editor == dictationEditor) return
+        currentEditor = editor
+        val running = recognition != null || phase == Phase.Starting
+        // The same field again (a restart, or back after the screen was off) keeps the running dictation.
+        if (running && editor == dictationEditor) { background = false; return }
+        // Another field (e.g. the lock screen's) while a dictation goes on for its own field: leave it alone;
+        // its text only ever goes to its own field.
+        if (running && background) return
+        pendingText?.let { text ->
+            pendingText = null
+            background = false
+            phase = Phase.Idle
+            if (editor == dictationEditor) {
+                currentInputConnection?.commitText(text, 1)
+                if (Prefs.imeReturn(this)) switchBack()
+            } else {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SiliconEar", text))
+                message = getString(R.string.kb_recovered)
+            }
+            return
+        }
+        // Any other field gets a new dictation, so speech meant for one field never lands in another
+        // (another app's field, or a field that became a password).
         dictationEditor = editor
         if (isPassword(editorInfo)) {
             // Don't start the microphone by itself in a password field; tapping the mic still works.
@@ -158,6 +187,16 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // The screen went off (or the lock screen's field went away while the dictation runs in the background):
+        // the dictation goes on under the microphone notification, as with the screen on.
+        val screenOn = getSystemService(PowerManager::class.java).isInteractive
+        if ((recognition != null || phase == Phase.Starting) && (!screenOn || background)) {
+            if (!background) log("keyboard: screen off, dictation goes on")
+            background = true
+            move(Lifecycle.Event.ON_PAUSE)
+            super.onFinishInputView(finishingInput)
+            return
+        }
         // The keyboard is gone: the microphone must not keep running. Composing text stays in the field.
         cancel(keepPartial = true)
         phase = Phase.Idle
@@ -194,6 +233,8 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         }
         before = currentInputConnection?.getTextBeforeCursor(64, 0)
         phase = Phase.Starting
+        background = false
+        DictationService.start(this, notificationStop)
         val request = request(model)
         val choice = Microphones.choose(this)
         bluetooth = choice.bluetooth
@@ -219,9 +260,13 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         startToken = null
         recognition?.cancel()
         recognition = null
-        if (keepPartial) currentInputConnection?.finishComposingText()
+        DictationService.stop(this, notificationStop)
+        if (keepPartial && ownField()) currentInputConnection?.finishComposingText()
         releaseMic()
     }
+
+    /** The keyboard is in the field the dictation is for (its text may go there). */
+    private fun ownField() = currentEditor == dictationEditor
 
     private fun releaseMic() {
         if (bluetooth) { Microphones.release(this); bluetooth = false }
@@ -243,20 +288,31 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         }
         override fun onPartial(text: String) {
             partial = text
-            currentInputConnection?.setComposingText(DictationText.prepare(before, text), 1)
+            if (ownField()) currentInputConnection?.setComposingText(DictationText.prepare(before, text), 1)
         }
         override fun onEndOfSpeech() { phase = Phase.Transcribing; level = 0f; endedAt = SystemClock.elapsedRealtime(); releaseMic() }
         override fun onResult(text: String) {
             recognition = null
-            currentInputConnection?.commitText(DictationText.prepare(before, text), 1)
+            DictationService.stop(this@VoiceImeService, notificationStop)
+            val prepared = DictationText.prepare(before, text)
+            val inserted = ownField() && currentInputConnection?.commitText(prepared, 1) == true
             partial = ""
             phase = Phase.Idle
+            if (!inserted) {
+                // The field is away (screen off, lock screen): the text waits for it (see onStartInputView).
+                pendingText = prepared
+                log("keyboard: the text waits for its field")
+                return
+            }
+            background = false
             if (Prefs.imeReturn(this@VoiceImeService)) switchBack()
         }
         override fun onError(code: Int, message: String) {
             recognition = null
+            DictationService.stop(this@VoiceImeService, notificationStop)
+            background = false
             releaseMic()
-            currentInputConnection?.finishComposingText()
+            if (ownField()) currentInputConnection?.finishComposingText()
             log("keyboard: error $code ($message)")
             fail(
                 when (code) {
@@ -279,7 +335,6 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     @Composable
     private fun Panel() {
         val listening = phase == Phase.Listening
-        KeepScreenOn(phase == Phase.Starting || listening || phase == Phase.Transcribing)
         Surface(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             tonalElevation = 4.dp,

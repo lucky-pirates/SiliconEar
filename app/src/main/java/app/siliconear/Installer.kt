@@ -56,7 +56,7 @@ object Installer {
     fun runStartup(c: Context, block: () -> Unit) {
         _state.value = State.Running(c.getString(R.string.inst_checking), 0, 0, "")
         Thread({
-            runCatching(block).onFailure { android.util.Log.w("SiliconEar", "model installation failed", it) }
+            runCatching(block).onFailure { AppLog.w("model installation failed", it) }
             _state.value = State.Idle
             revision.value++
         }, "siliconear-install").start()

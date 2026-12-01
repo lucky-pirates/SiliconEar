@@ -8,8 +8,8 @@ the network is used only to download models.
 
 > **About this project.** SiliconEar is vibe-coded. It was made primarily to run speech-to-text models
 > for Slovak on the TPU of the Google Pixel 10 (Tensor G5) instead of its CPU, and it has been tested
-> only there – no other phone or chip. Several ready models are offered (one of them runs on the CPU),
-> and you can install your own.
+> only there – no other phone or chip. Several ready models are offered (two of them run on the CPU of
+> any arm64 phone, for phones without the TPU), and you can install your own.
 
 ## Features
 
@@ -21,6 +21,10 @@ the network is used only to download models.
 - **Voice keyboard** (input method with a `voice` subtype): open it from the keyboard switcher, or from
   the microphone key of keyboards that switch to a voice input method (e.g. AOSP-based keyboards).
   Text is inserted as you speak; spacing and capitalisation follow the text before the cursor.
+- **Dictation with the screen off**: in the voice keyboard and the dictation dialog, recording goes on
+  when the screen turns off, under a notification with a Stop button (a microphone foreground service).
+  The keyboard inserts the text when its field is back; it never goes into another field, and if another
+  field is opened first, the text is put on the clipboard.
 - **Audio file transcription**: share a voice message or recording to SiliconEar (or open it with
   SiliconEar); opus/ogg, m4a, mp3, wav and audio from video via the system codecs. Copy or share the text.
 - **Models as data**: each model is described by a manifest (files with size and SHA-256, target chip,
@@ -34,6 +38,9 @@ the network is used only to download models.
 - **Microphone choice**: automatic, or a chosen built-in, wired, USB or Bluetooth microphone.
 - **Text fixes**: user corrections ("recognized → replace with") and a dictionary of words and names
   to keep in exactly that form.
+- **Troubleshooting log** (Settings → Troubleshooting): for an hour, a day or until switched off, the app
+  records what it does (model, languages, microphone, timings, errors – never the recognized text) in a
+  private file of at most 2 MB, which leaves the phone only when you share it.
 - English and Slovak user interface (follows the phone's language).
 
 ## Models
@@ -41,11 +48,13 @@ the network is used only to download models.
 | Model | Engine | Runs on | Languages |
 |---|---|---|---|
 | NVIDIA Canary 1B v2 | `canary-v2` | TPU, Google Tensor G5 | 25 European languages; translation to and from English |
+| NVIDIA Canary 1B v2 (CPU) | `canary-v2` | CPU, any arm64 phone (int8 weights, 1.1 GB) | the same; considerably slower than on the TPU |
 | NVIDIA Parakeet TDT 0.6B v3 | `parakeet-tdt` | encoder on TPU (Tensor G5), decoder on CPU | 25 European languages, detected automatically |
 | OpenAI Whisper large-v3-turbo | `whisper` | encoder on TPU (Tensor G5), decoder on CPU | 99 languages, detected or chosen |
 | OpenAI Whisper base | `whisper` | CPU, any arm64 phone | 99 languages, detected or chosen; translation into English |
 
-For Slovak, NVIDIA Canary 1B v2 works best.
+For Slovak, NVIDIA Canary 1B v2 works best – on phones without the Tensor G5 its CPU variant, which
+gives practically the same text.
 
 Models are not part of this repository. The converted models are published on Hugging Face under the
 Apache 2.0 license; the attribution and license terms of the original models apply as well (NVIDIA
@@ -54,7 +63,8 @@ Canary and Parakeet: CC-BY-4.0, OpenAI Whisper: MIT). See [NOTICE](NOTICE).
 ## Requirements
 
 - Android 14 or newer, arm64.
-- TPU models: a phone with Google Tensor G5 (Pixel 10 series). CPU models run on any arm64 phone.
+- TPU models: a phone with Google Tensor G5 (Pixel 10 series). CPU models run on any arm64 phone; a
+  1B model on the CPU wants a recent phone with enough memory (about 2 GB free).
 
 ## How speech detection works
 
@@ -146,12 +156,17 @@ Transformers (features and full transcription) and write `model.json`:
 - `tools/models/whisper/export_whisper.py` – Whisper for the CPU (log-mel computed inside the encoder model).
 - `tools/models/parakeet/export_parakeet.py` – Parakeet TDT (encoder for the TPU, decoder and joint network for the CPU).
 
+The CPU variant of Canary is the same float model as the TPU one before compilation, with weights quantized
+to int8 (`ai-edge-quantizer`, `dynamic_wi8_afp32`).
+
 TPU models are compiled ahead of time for Google Tensor G5 with the Google Tensor SDK (available after
 registration; the SDK may not be redistributed and its license does not allow publishing performance
 measurements of the Tensor). `tools/models/publish_hf.py` verifies a model folder and uploads it to the
 Hugging Face repository, updating `index.json`.
 
 ## Debugging
+
+For users: Settings → Troubleshooting → **Troubleshooting log**, reproduce the problem, then **Share log**.
 
 The debug build (`com.luckypirates.siliconear.debug`, "SiliconEar Debug") installs next to the
 release build and contains `DebugTranscribeReceiver`: it sends raw PCM16 audio from a file to the service
