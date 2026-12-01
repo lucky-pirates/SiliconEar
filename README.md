@@ -179,7 +179,7 @@ Please report security problems privately through GitHub's *Report a vulnerabili
 
 - First-run guide (download a model, microphone permission, keyboard).
 - File transcription as a foreground service; release the model on low memory.
-- Release build (signing, R8).
+- Release build: R8 shrinking.
 - Bluetooth microphone and microphone indicator: verify with other apps.
 - Word boosting (biasing recognition towards dictionary words) per engine.
 
