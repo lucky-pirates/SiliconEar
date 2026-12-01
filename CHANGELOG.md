@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.6] - 2026-12-01
+
+### Fixed
+- The voice keyboard and the dictation dialog keep the screen on while dictating. When the screen went
+  off by its timeout, Android took the microphone away and a long dictation ended.
+- NVIDIA Canary no longer floods logcat with "ThrBufferHandle does not match the attached buffer"
+  warnings (twice per word): the decoder cache is one buffer updated in place. Transcripts are unchanged.
+
 ## [0.2.5] - 2026-12-01
 
 ### Added
