@@ -16,6 +16,11 @@ the network is used only to download models.
 > great projects like [Offline Speech to Text](https://zapstore.dev/apps/app.offlinespeechtotext). That
 > wasn't the plan. If you're happy with what you use today, there's no reason to switch.
 
+## Install
+
+Get SiliconEar from [Zapstore](https://zapstore.dev/apps/com.luckypirates.siliconear), which keeps it
+up to date, or download the signed APK from [Releases](https://github.com/lucky-pirates/SiliconEar/releases).
+
 ## Features
 
 - **Speech recognition service** for other apps (`android.speech.RecognitionService`): audio from the
