@@ -97,6 +97,7 @@ class FileAudio(
                         rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         checkFormat(rate, channels)
+                        resampler.flush(::emit) // the tail of audio in the previous format
                         float = f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                         resampler = Resampler(rate, RATE)
                     }
@@ -118,6 +119,7 @@ class FileAudio(
                     }
                 }
             }
+            if (running && !stop) resampler.flush(::emit)
             if (outSize > 0 && running && !stop) sink.onFrame(out.copyOf(outSize))
             progress(1f)
         } finally {

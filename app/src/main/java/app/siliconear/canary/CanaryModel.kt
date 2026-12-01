@@ -42,6 +42,22 @@ class CanaryModel(
         internal val tpu = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "siliconear-tpu") }
         @Volatile var log: (String) -> Unit = {}
 
+        /**
+         * Debugging only (set by the debug build's receiver): every piece writes its input and the TPU's
+         * intermediate results here as raw little-endian files, for comparison with the reference on a PC.
+         */
+        @Volatile var dumpDir: File? = null
+        private var dumpCount = 0
+
+        private fun dump(dir: File, name: String, bytes: ByteBuffer) {
+            dir.mkdirs()
+            File(dir, name).outputStream().use { it.channel.write(bytes.also { b -> b.rewind() }) }
+        }
+        private fun le(n: Int) = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
+        private fun floats(a: FloatArray) = le(a.size * 4).apply { asFloatBuffer().put(a) }
+        private fun ints(a: IntArray) = le(a.size * 4).apply { asIntBuffer().put(a) }
+        private fun shorts(a: ShortArray) = le(a.size * 2).apply { asShortBuffer().put(a) }
+
         /** Always to logcat, and to the in-app log when it is open. */
         internal fun note(m: String) {
             android.util.Log.i("SiliconEar", m)
@@ -152,6 +168,17 @@ class CanaryModel(
         l.pi[0].writeInt(prompt)
         l.prefill.run(listOf(l.pi[0], l.si[3], l.si[4]), l.po)
         var tok = l.po[0].readInt()[0]
+        dumpDir?.let { d ->
+            val p = "piece${dumpCount++}_"
+            dump(d, p + "pcm.s16", shorts(pcm))
+            dump(d, p + "feats.f32", floats(feats))
+            dump(d, p + "mask.i32", ints(mask))
+            dump(d, p + "enc.f32", floats(l.eo[0].readFloat()))
+            dump(d, p + "encmask.f32", floats(encMask))
+            dump(d, p + "prompt.i32", ints(prompt))
+            dump(d, p + "first.i32", ints(intArrayOf(tok)))
+            note("${manifest.id}: dumped $p (valid frames $valid, encoder positions $positions, first token $tok)")
+        }
         var cacheIn = l.po[1]
         var cacheOut = l.so[1]
         val out = mutableListOf<Int>()

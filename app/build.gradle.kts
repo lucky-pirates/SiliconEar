@@ -21,8 +21,8 @@ android {
         // the Google Tensor NPU runtime needs at least 31. Pixel 10 ships with Android 16+.
         minSdk = 34
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.2.4"
         // TPU transcription (LiteRT NPU) is arm64 only.
         ndk { abiFilters.add("arm64-v8a") }
     }
@@ -37,6 +37,11 @@ android {
     }
 
     buildTypes {
+        // The debug build installs next to the release build (a different signature can't update it).
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = false
             if (signing != null) signingConfig = signingConfigs.getByName("release")

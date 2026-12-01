@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.4] - 2026-12-01
+
+### Fixed
+- Audio that isn't 16 kHz (most files, e.g. 22.05, 44.1 or 48 kHz, and audio from other apps) is resampled
+  with a proper low-pass filter. Linear interpolation folded high frequencies into the speech band, which
+  could make Canary return an empty piece when translating.
+
+### Changed
+- The debug build installs next to the release build (`com.luckypirates.siliconear.debug`).
+
 ## [0.2.3] - 2026-12-01
 
 ### Added

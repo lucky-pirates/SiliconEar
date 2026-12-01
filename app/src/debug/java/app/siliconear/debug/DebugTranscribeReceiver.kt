@@ -12,6 +12,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import app.siliconear.canary.CanaryModel
 import app.siliconear.speech.Extras
 import app.siliconear.speech.SiliconEarRecognitionService
 import java.io.File
@@ -24,8 +25,10 @@ import java.io.File
  * The file goes to `Android/data/<package>/files/debug/` (the first call creates the folder; the app
  * can't see folders created by adb shell):
  *
- *     adb shell am broadcast -n com.luckypirates.siliconear/app.siliconear.debug.DebugTranscribeReceiver \
- *         --es file rec_48k_stereo.raw --ei rate 48000 --ei channels 2 --es lang sk-SK [--es target en] [--es model id]
+ *     adb shell am broadcast -n com.luckypirates.siliconear.debug/app.siliconear.debug.DebugTranscribeReceiver \
+ *         --es file rec_48k_stereo.raw --ei rate 48000 --ei channels 2 --es lang sk-SK [--es target en] [--es model id] [--ez dump true]
+ *
+ * With `--ez dump true` Canary writes each piece's input and TPU results to `files/debug/dump/`.
  */
 class DebugTranscribeReceiver : BroadcastReceiver() {
     private fun log(m: String) { Log.i("SiliconEarDebug", m) }
@@ -44,7 +47,12 @@ class DebugTranscribeReceiver : BroadcastReceiver() {
         val pipe = ParcelFileDescriptor.createPipe()
         val recognizer = SpeechRecognizer.createSpeechRecognizer(app, ComponentName(app, SiliconEarRecognitionService::class.java))
         val t0 = SystemClock.elapsedRealtime()
-        fun done() { recognizer.destroy(); runCatching { pipe[0].close() }; pending.finish() }
+        val dump = intent.getBooleanExtra("dump", false)
+        CanaryModel.dumpDir = if (dump) File(dir, "dump").also { it.deleteRecursively() } else null
+        fun done() {
+            CanaryModel.dumpDir = null
+            recognizer.destroy(); runCatching { pipe[0].close() }; pending.finish()
+        }
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = log("ready after ${SystemClock.elapsedRealtime() - t0} ms")
             override fun onBeginningOfSpeech() = log("beginning of speech")

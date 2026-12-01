@@ -43,6 +43,8 @@ the network is used only to download models.
 | OpenAI Whisper large-v3-turbo | `whisper` | encoder on TPU (Tensor G5), decoder on CPU | 99 languages, detected or chosen |
 | OpenAI Whisper base | `whisper` | CPU, any arm64 phone | 99 languages, detected or chosen; translation into English |
 
+For Slovak, NVIDIA Canary 1B v2 works best.
+
 Models are not part of this repository. The converted models are published on Hugging Face under the
 Apache 2.0 license; the attribution and license terms of the original models apply as well (NVIDIA
 Canary and Parakeet: CC-BY-4.0, OpenAI Whisper: MIT). See [NOTICE](NOTICE).
@@ -143,14 +145,16 @@ Hugging Face repository, updating `index.json`.
 
 ## Debugging
 
-The debug build contains `DebugTranscribeReceiver`: it sends raw PCM16 audio from a file to the service
+The debug build (`com.luckypirates.siliconear.debug`, "SiliconEar Debug") installs next to the
+release build and contains `DebugTranscribeReceiver`: it sends raw PCM16 audio from a file to the service
 through a pipe, like another app would, and logs the result (`SiliconEarDebug`). Only adb can send it
 (the receiver requires `android.permission.DUMP`). The phone must be unlocked with the app in the foreground.
+`--ez dump true` writes each Canary piece's input and TPU results to `files/debug/dump/` for comparison on a PC.
 
 ```powershell
-adb shell am broadcast -n com.luckypirates.siliconear/app.siliconear.debug.DebugTranscribeReceiver --es file none
-adb push speech_16k_mono.raw /sdcard/Android/data/com.luckypirates.siliconear/files/debug/
-adb shell am broadcast -n com.luckypirates.siliconear/app.siliconear.debug.DebugTranscribeReceiver --es file speech_16k_mono.raw --ei rate 16000 --ei channels 1 --es lang en-US
+adb shell am broadcast -n com.luckypirates.siliconear.debug/app.siliconear.debug.DebugTranscribeReceiver --es file none
+adb push speech_16k_mono.raw /sdcard/Android/data/com.luckypirates.siliconear.debug/files/debug/
+adb shell am broadcast -n com.luckypirates.siliconear.debug/app.siliconear.debug.DebugTranscribeReceiver --es file speech_16k_mono.raw --ei rate 16000 --ei channels 1 --es lang en-US
 adb logcat -s SiliconEarDebug SiliconEar
 ```
 
@@ -175,14 +179,6 @@ were fixed in 0.2.1:
 - File transcription accepts only shared `content://` files; the debug receiver accepts only adb.
 
 Please report security problems privately through GitHub's *Report a vulnerability* on this repository.
-
-## Roadmap
-
-- First-run guide (download a model, microphone permission, keyboard).
-- File transcription as a foreground service; release the model on low memory.
-- Release build: R8 shrinking.
-- Bluetooth microphone and microphone indicator: verify with other apps.
-- Word boosting (biasing recognition towards dictionary words) per engine.
 
 ## License
 

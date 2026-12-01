@@ -108,6 +108,13 @@ abstract class AudioInput {
             val resampler = Resampler(rate, RATE)
             val out = ShortArray(FRAME)
             var outSize = 0
+            fun emit(s: Float) {
+                out[outSize++] = (s * 32767f).coerceIn(-32768f, 32767f).toInt().toShort()
+                if (outSize == FRAME) {
+                    if (!sink.onFrame(out.copyOf())) running = false
+                    outSize = 0
+                }
+            }
             ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
                 val buf = ByteArray(frameBytes * (rate / 50).coerceAtLeast(1))
                 val mono = FloatArray(buf.size / frameBytes)
@@ -121,14 +128,9 @@ abstract class AudioInput {
                         repeat(channels) { sum += if (bytesPerSample == 4) bb.getFloat() else bb.getShort() / 32768f }
                         mono[i] = sum / channels
                     }
-                    resampler.process(mono, frames) { s ->
-                        out[outSize++] = (s * 32767f).coerceIn(-32768f, 32767f).toInt().toShort()
-                        if (outSize == FRAME) {
-                            if (!sink.onFrame(out.copyOf())) running = false
-                            outSize = 0
-                        }
-                    }
+                    resampler.process(mono, frames, ::emit)
                 }
+                if (running) resampler.flush(::emit)
             }
             if (outSize > 0 && running) sink.onFrame(out.copyOf(outSize))
         }
@@ -162,30 +164,5 @@ abstract class AudioInput {
             }
             return n
         }
-    }
-}
-
-/** Linear resampling in chunks (good enough for speech recognition). No Android dependency. */
-class Resampler(private val from: Int, private val to: Int) {
-    init { require(from > 0 && to > 0) { "invalid sample rate $from → $to Hz" } }
-
-    private val step = from.toDouble() / to
-    /** Position of the next output; index 0 = last sample of the previous chunk ([prev]), 1.. = the new chunk. */
-    private var t = 0.0
-    private var prev = Float.NaN
-
-    fun process(input: FloatArray, count: Int, emit: (Float) -> Unit) {
-        if (count <= 0) return
-        if (from == to) { for (i in 0 until count) emit(input[i]); return }
-        if (prev.isNaN()) { prev = input[0]; t = 1.0 } // first output = first sample
-        fun y(k: Int) = if (k == 0) prev else input[k - 1]
-        while (t < count) {
-            val k = t.toInt()
-            val a = y(k)
-            emit(a + (y(k + 1) - a) * (t - k).toFloat())
-            t += step
-        }
-        t -= count
-        prev = input[count - 1]
     }
 }
