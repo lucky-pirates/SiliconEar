@@ -21,10 +21,13 @@ the network is used only to download models.
 - **Voice keyboard** (input method with a `voice` subtype): open it from the keyboard switcher, or from
   the microphone key of keyboards that switch to a voice input method (e.g. AOSP-based keyboards).
   Text is inserted as you speak; spacing and capitalisation follow the text before the cursor.
-- **Dictation with the screen off**: in the voice keyboard and the dictation dialog, recording goes on
-  when the screen turns off, under a notification with a Stop button (a microphone foreground service).
-  The keyboard inserts the text when its field is back; it never goes into another field, and if another
-  field is opened first, the text is put on the clipboard.
+- **Dictation with the screen off**: recording goes on when the screen turns off. The dictation dialog
+  shows a notification with a Stop button meanwhile (a microphone foreground service); the voice
+  keyboard keeps the microphone as the active keyboard. After unlocking, the keyboard continues in the
+  same app's field and adds only what isn't there yet; the text never goes into another app's field or a
+  password field, and if another app's field comes first, it is put on the clipboard.
+- **Voice keyboard panel** shows what is going on (listening, transcribing) and the recording time; the
+  text itself appears in the field as you speak.
 - **Audio file transcription**: share a voice message or recording to SiliconEar (or open it with
   SiliconEar); opus/ogg, m4a, mp3, wav and audio from video via the system codecs. Copy or share the text.
 - **Models as data**: each model is described by a manifest (files with size and SHA-256, target chip,

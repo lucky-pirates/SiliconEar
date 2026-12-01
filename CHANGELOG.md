@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.9] - 2026-12-01
+
+### Fixed
+- Voice keyboard with the screen off: what was said after the screen went off didn't reach the field
+  when the app gave the field a new id after unlocking (it waited, then went to the clipboard). Now a
+  field of the same app that isn't a password field counts as the dictation's field, and only the part
+  that isn't in the field yet is added (the app commits the earlier text itself when the screen goes off).
+
+### Changed
+- The voice keyboard panel no longer repeats the transcript (it is in the field); it shows the state.
+- The voice keyboard no longer tries to show the microphone notification: Android refuses it to a
+  keyboard, and keeps the active keyboard's microphone without it. The dictation dialog keeps it.
+
 ## [0.2.8] - 2026-12-01
 
 ### Added
