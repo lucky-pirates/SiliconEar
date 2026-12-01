@@ -24,4 +24,10 @@ license: BSD-3-Clause
 website: https://github.com/lucky-pirates/SiliconEar
 tags: [speech-to-text, speech-recognition, voice-keyboard, dictation, offline, privacy]
 
+images:
+  - ./docs/screenshots/1-settings.png
+  - ./docs/screenshots/2-transcription.png
+  - ./docs/screenshots/3-add-model.png
+  - ./docs/screenshots/4-keyboard-and-tools.png
+
 release_notes: ./CHANGELOG.md
