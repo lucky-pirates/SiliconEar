@@ -80,6 +80,8 @@ class ModelsActivity : ComponentActivity() {
                 Installer.revision.value++
             }.start()
         }
+        // The offer follows the repository: fetch the index each time the screen opens (once per screen).
+        LaunchedEffect(Unit) { refresh() }
 
         Column(
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),

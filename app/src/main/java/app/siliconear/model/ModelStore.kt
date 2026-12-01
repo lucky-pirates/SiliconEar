@@ -33,13 +33,17 @@ object ModelStore {
 
     // ---- catalog and installed models ----
 
-    /** Models the app knows (installed or not): bundled + from the repository index (the index wins). */
+    /**
+     * Models the app knows (installed or not). Bundled manifests stand in until the repository index is
+     * downloaded; after that the index decides, so a bundled model that isn't in the repository (yet or
+     * any more) is not offered for download.
+     */
     fun catalog(c: Context): List<ModelManifest> {
-        val bundled = c.assets.list(BUNDLED).orEmpty().filter { it.endsWith(".json") }.mapNotNull { name ->
+        val remote = ModelRepo.cached(c)
+        if (remote.isNotEmpty()) return remote
+        return c.assets.list(BUNDLED).orEmpty().filter { it.endsWith(".json") }.mapNotNull { name ->
             runCatching { ModelManifest.parse(c.assets.open("$BUNDLED/$name").bufferedReader().use { it.readText() }) }.getOrNull()
         }
-        val remote = ModelRepo.cached(c)
-        return remote + bundled.filter { b -> remote.none { it.id == b.id } }
     }
 
     /** A downloaded and verified folder [d] becomes the installed model [m]. */

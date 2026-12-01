@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.3] - 2026-12-01
+
+### Added
+- OpenAI Whisper large-v3-turbo can be downloaded (encoder on the Tensor G5 TPU).
+
+### Fixed
+- Add a model: the list is fetched from the repository whenever the screen opens, and once it is
+  known, only models that are really there are offered.
+
 ## [0.2.2] - 2026-12-01
 
 ### Changed

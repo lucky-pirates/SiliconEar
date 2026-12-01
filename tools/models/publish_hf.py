@@ -81,7 +81,8 @@ def runs_on(m):
     if m.get("accelerator") == "cpu":
         return "CPU, any arm64 phone"
     soc = ", ".join(m.get("soc", []))
-    return f"TPU ({soc})" if m.get("engine") != "parakeet-tdt" else f"encoder on the TPU ({soc}), decoder on the CPU"
+    # Canary runs whole on the TPU; Parakeet and Whisper keep their decoder on the CPU.
+    return f"TPU ({soc})" if m.get("engine") == "canary-v2" else f"encoder on the TPU ({soc}), decoder on the CPU"
 
 
 def languages(m):

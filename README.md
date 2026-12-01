@@ -40,6 +40,7 @@ the network is used only to download models.
 |---|---|---|---|
 | NVIDIA Canary 1B v2 | `canary-v2` | TPU, Google Tensor G5 | 25 European languages; translation to and from English |
 | NVIDIA Parakeet TDT 0.6B v3 | `parakeet-tdt` | encoder on TPU (Tensor G5), decoder on CPU | 25 European languages, detected automatically |
+| OpenAI Whisper large-v3-turbo | `whisper` | encoder on TPU (Tensor G5), decoder on CPU | 99 languages, detected or chosen |
 | OpenAI Whisper base | `whisper` | CPU, any arm64 phone | 99 languages, detected or chosen; translation into English |
 
 Models are not part of this repository. The converted models are published on Hugging Face under the
