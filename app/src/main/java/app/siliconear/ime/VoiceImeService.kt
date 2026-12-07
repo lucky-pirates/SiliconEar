@@ -1,5 +1,7 @@
 package app.siliconear.ime
 
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.content.ClipboardManager
 import android.content.ClipData
@@ -126,6 +128,15 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         super.onCreate()
         savedState.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        // Used as a voice keyboard another keyboard switches to (and back from): a new service means a switch.
+        // Kept as the keyboard ("back to the keyboard" off), a new service is just Android recreating it, and it
+        // must not show itself (and start the microphone) in a field the app didn't open the keyboard for.
+        justSwitched = Prefs.imeReturn(this)
+    }
+
+    override fun onUnbindInput() {
+        handler.removeCallbacks(showWhenBound)
+        super.onUnbindInput()
     }
 
     override fun onCreateInputView(): View {
@@ -139,7 +150,56 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         }
     }
 
+    /**
+     * Set when this keyboard has just been switched to: a new keyboard service, or one that switched back to the
+     * previous keyboard (Android may keep it running for the next switch).
+     * Some apps (e.g. Claude, Discord) don't ask for the new keyboard to be shown after another keyboard switched
+     * to it (its mic key): the old keyboard hides and nothing appears until the field is tapped again. So the first
+     * field after the switch shows the keyboard itself.
+     */
+    private var justSwitched = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    // Removed again in onUnbindInput, onStartInputView and onDestroy.
+    private val showWhenBound = Runnable { showAfterSwitch("bound") }
+
+    override fun onBindInput() {
+        super.onBindInput()
+        // The field may not come at all (onStartInput) when the app hides the keyboard while the switch happens, so
+        // the keyboard is shown from here too, once the binding settled.
+        if (justSwitched) {
+            handler.removeCallbacks(showWhenBound)
+            handler.postDelayed(showWhenBound, 150)
+        }
+    }
+
+    override fun onStartInput(editorInfo: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(editorInfo, restarting)
+        if (!isStandIn(editorInfo)) showAfterSwitch("field")
+    }
+
+    private fun showAfterSwitch(from: String) {
+        if (!justSwitched) return
+        // Only while this is the selected keyboard, not for a field that comes in while switching back.
+        if (!isSelected()) return
+        justSwitched = false
+        if (!isInputViewShown) {
+            log("keyboard: the app didn't show the keyboard after the switch, showing it ($from)")
+            requestShowSelf(0)
+        }
+    }
+
+    /** This keyboard is the selected one (not, e.g., while switching back to the previous keyboard). */
+    private fun isSelected(): Boolean {
+        val selected = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+        return selected != null && android.content.ComponentName.unflattenFromString(selected) == ownComponent
+    }
+
+    private val ownComponent by lazy { android.content.ComponentName(this, VoiceImeService::class.java) }
+
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
+        justSwitched = false
+        handler.removeCallbacks(showWhenBound)
         super.onStartInputView(editorInfo, restarting)
         move(Lifecycle.Event.ON_RESUME)
         languagesOpen = false
@@ -172,7 +232,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
                 if (Prefs.imeReturn(this)) switchBack()
             } else {
                 background = false
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SiliconEar", rest(text)))
+                toClipboard(rest(text))
                 message = getString(R.string.kb_recovered)
                 log("keyboard: waiting text put on the clipboard (another field)")
                 inField = ""; composing = ""
@@ -191,6 +251,12 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         }
         start()
     }
+
+    /**
+     * No real field, only the app's stand-in connection (e.g. Claude or Discord take the focus off their field when
+     * the previous keyboard hides during the switch): text sent there goes nowhere.
+     */
+    private fun isStandIn(e: EditorInfo?) = e == null || e.inputType == EditorInfo.TYPE_NULL
 
     /** The field the dictation was started for. */
     private var dictationEditor: String? = null
@@ -227,6 +293,7 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(showWhenBound)
         cancel(keepPartial = true)
         // super.onDestroy() still calls onFinishInputView, so DESTROYED only afterwards.
         super.onDestroy()
@@ -246,6 +313,14 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
 
     private fun start() {
         cancel(keepPartial = true)
+        if (isStandIn(currentInputEditorInfo)) {
+            // Nothing is recorded until the user taps the field.
+            log("keyboard: no field to write into, waiting for a tap on the field")
+            partial = ""; level = 0f
+            message = getString(R.string.kb_no_field)
+            phase = Phase.Idle
+            return
+        }
         partial = ""; message = ""; level = 0f; heard = false
         autoStop = true; startedAt = null; endedAt = null
         val model = ModelStore.active(this)
@@ -289,6 +364,9 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         inField = ""; composing = ""
         releaseMic()
     }
+
+    private fun toClipboard(text: String) =
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SiliconEar", text))
 
     /** The keyboard is in the field the dictation is for (its text may go there). */
     private fun ownField() = !background && currentEditor == dictationEditor
@@ -345,18 +423,31 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
         override fun onResult(text: String) {
             recognition = null
             val prepared = DictationText.prepare(before, text)
-            val inserted = ownField() && currentInputConnection?.commitText(rest(prepared), 1) == true
+            val add = rest(prepared)
+            val ic = currentInputConnection
+            val inserted = ownField() && ic?.commitText(add, 1) == true
+            // Committed, but the field has nothing before the cursor: the app dropped its field meanwhile. (Only a
+            // clear miss counts; apps may change the text, e.g. emoji or a length limit, so it isn't compared.)
+            val dropped = inserted && add.isNotBlank() && ic?.getTextBeforeCursor(1, 0)?.isEmpty() == true
             partial = ""
             phase = Phase.Idle
-            if (!inserted) {
-                // The field is away (screen off, lock screen): the text waits for it (see onStartInputView).
-                pendingText = prepared
-                log("keyboard: the text waits for its field (${prepared.length} characters)")
-                return
+            when {
+                !inserted -> {
+                    // The field is away (screen off, lock screen): the text waits for it (see onStartInputView).
+                    pendingText = prepared
+                    log("keyboard: the text waits for its field (${prepared.length} characters)")
+                    return
+                }
+                dropped -> {
+                    toClipboard(add)
+                    message = getString(R.string.kb_not_inserted)
+                    log("keyboard: the field didn't take the text, put on the clipboard (${add.length} characters)")
+                }
+                else -> log("keyboard: text inserted (${add.length} characters)")
             }
             inField = ""; composing = ""
             background = false
-            if (Prefs.imeReturn(this@VoiceImeService)) switchBack()
+            if (!dropped && Prefs.imeReturn(this@VoiceImeService)) switchBack()
         }
         override fun onError(code: Int, message: String) {
             recognition = null
@@ -378,7 +469,8 @@ class VoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegistry
 
     /** Back to the previous keyboard (if there is one). */
     private fun switchBack() {
-        if (!switchToPreviousInputMethod()) log("keyboard: no previous keyboard")
+        // Android may keep this service for the next switch to it, so that one counts as just switched too.
+        if (switchToPreviousInputMethod()) justSwitched = true else log("keyboard: no previous keyboard")
     }
 
     // ---- panel ----

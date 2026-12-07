@@ -203,6 +203,8 @@
     <string name="dict_title">Dictating</string>
     <string name="dict_text">The microphone stays on while the screen is off.</string>
     <string name="dict_stop">Stop</string>
+    <string name="kb_no_field">Tap the field you want to write in</string>
+    <string name="kb_not_inserted">The app did not take the text; it is on the clipboard.</string>
     <string name="kb_recovered">Text from the previous dictation is on the clipboard.</string>
     <string name="sec_troubleshoot">Troubleshooting</string>
     <string name="log_label">Troubleshooting log</string>

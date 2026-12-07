@@ -202,6 +202,8 @@
     <string name="dict_title">Diktujem</string>
     <string name="dict_text">Mikrofón zostáva zapnutý aj pri zhasnutej obrazovke.</string>
     <string name="dict_stop">Zastaviť</string>
+    <string name="kb_no_field">Ťuknite do poľa, kam sa má písať</string>
+    <string name="kb_not_inserted">Aplikácia text neprijala, je v schránke.</string>
     <string name="kb_recovered">Text z predošlého diktovania je v schránke.</string>
     <string name="sec_troubleshoot">Riešenie problémov</string>
     <string name="log_label">Ladiaci záznam</string>

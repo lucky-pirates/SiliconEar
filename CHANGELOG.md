@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.11] - 2026-12-08
+
+### Fixed
+- Voice keyboard opened from another keyboard's mic key (e.g. Droneboard) in apps such as Claude or Discord: the
+  other keyboard hid but SiliconEar didn't appear until the field was tapped again. SiliconEar now shows itself
+  right after the switch.
+- When the app drops its field during the switch, SiliconEar no longer records into nothing: it asks you to tap
+  the field and starts once you do. If the app drops the field after the text was sent, the text is put on the
+  clipboard instead of being lost.
+
 ## [0.2.10] - 2026-12-01
 
 ### Removed
