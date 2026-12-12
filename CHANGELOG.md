@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.12] - 2026-12-12
+
+### Changed
+- The dictation dialog other apps open (their microphone button, `ACTION_RECOGNIZE_SPEECH`) looks like the voice
+  keyboard: close on the left, the microphone in the middle, the auto-stop switch on the right, the recording time
+  under the microphone and one short status line. The live text is shown above the microphone; the Cancel and
+  Done buttons are gone (tap the microphone to finish, tap it again after an error to try again).
+
 ## [0.2.11] - 2026-12-08
 
 ### Fixed

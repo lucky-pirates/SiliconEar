@@ -121,10 +121,8 @@
     <string name="err_failed_code">Transcription failed (error %1$d).</string>
     <string name="err_failed">Transcription failed.</string>
     <string name="dlg_preparing">Preparing…</string>
-    <string name="dlg_speak">Speak</string>
+    <string name="dlg_failed">%1$s Tap to try again.</string>
     <string name="dlg_transcribing">Transcribing…</string>
-    <string name="dlg_dictation">Dictation</string>
-    <string name="dlg_tap_when_done">Tap the microphone when you\'re done.</string>
     <string name="inst_looking">Looking for a model…</string>
     <string name="inst_unknown">The folder %1$s contains no known model (model.json missing)</string>
     <string name="inst_done">%1$s installed</string>

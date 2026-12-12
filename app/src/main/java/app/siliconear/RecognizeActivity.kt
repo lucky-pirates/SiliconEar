@@ -26,11 +26,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,12 +37,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +63,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import app.siliconear.model.Languages
 import app.siliconear.model.ModelStore
@@ -273,75 +273,89 @@ class RecognizeActivity : ComponentActivity() {
 
     @Composable
     private fun Sheet(prompt: String?, languages: String) {
+        val listening = phase == Phase.Listening
         Box(
             Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.45f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismiss() },
             contentAlignment = Alignment.BottomCenter,
         ) {
+            // The same panel as the voice keyboard; only the keyboard button is a close button here.
             Surface(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                tonalElevation = 6.dp,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                tonalElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 Column(
-                    Modifier.navigationBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp),
+                    Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (languages.isNotEmpty()) Text(
+                        languages,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(6.dp),
+                    )
+                    // there is no field: the live text is shown here, the newest words in view
+                    if (text.isNotEmpty() && phase != Phase.Failed) {
+                        val scroll = rememberScrollState()
+                        LaunchedEffect(text) { scroll.animateScrollTo(scroll.maxValue) }
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(scroll).padding(bottom = 6.dp),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        // three equal columns: close, microphone in the middle, auto-stop
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            IconButton(onClick = { dismiss() }, modifier = Modifier.size(56.dp)) {
+                                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close),
+                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            MicButton(
+                                active = listening, level = level,
+                                countdown = rememberSilenceCountdown(listening && autoStop, heard, lastSpeechAt, silenceMs),
+                                onClick = {
+                                    when (phase) {
+                                        Phase.Listening -> recognizer.stopListening()
+                                        Phase.Failed -> listen()
+                                        else -> {}
+                                    }
+                                },
+                                size = 96.dp,
+                                stop = listening && !autoStop,
+                            )
+                        }
+                        // whether silence ends the dictation (only while it can still matter)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (phase == Phase.Starting || listening) AutoStopToggle(autoStop, onToggle = { on ->
+                                autoStop = on
+                                OwnSession.autoStop = on
+                                // switched back on: the countdown starts from now, like the silence in the service
+                                if (on) lastSpeechAt = SystemClock.elapsedRealtime()
+                            }, size = 56.dp)
+                        }
+                    }
+                    if (startedAt != null && (listening || phase == Phase.Transcribing)) ElapsedTime(startedAt, endedAt)
                     Text(
-                        prompt ?: when (phase) {
+                        when (phase) {
+                            Phase.Failed -> stringResource(R.string.dlg_failed, message)
                             Phase.Starting -> stringResource(R.string.dlg_preparing)
-                            Phase.Listening -> stringResource(R.string.dlg_speak)
+                            Phase.Listening -> prompt ?: stringResource(R.string.kb_listening)
                             Phase.Transcribing -> stringResource(R.string.dlg_transcribing)
-                            Phase.Failed -> stringResource(R.string.dlg_dictation)
                         },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (phase == Phase.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
+                        maxLines = if (phase == Phase.Failed) 3 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                     )
-                    if (languages.isNotEmpty()) Text(languages, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    MicButton(active = phase == Phase.Listening, level = level,
-                        countdown = rememberSilenceCountdown(phase == Phase.Listening && autoStop, heard, lastSpeechAt, silenceMs), onClick = {
-                        when (phase) {
-                            Phase.Listening -> recognizer.stopListening()
-                            Phase.Failed -> listen()
-                            else -> {}
-                        }
-                    }, stop = phase == Phase.Listening && !autoStop)
-                    if (phase != Phase.Failed) Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        if (startedAt != null) ElapsedTime(startedAt, endedAt)
-                        if (phase == Phase.Starting || phase == Phase.Listening) AutoStopToggle(autoStop, onToggle = { on ->
-                            autoStop = on
-                            OwnSession.autoStop = on
-                            // switched back on: the countdown starts from now, like the silence in the service
-                            if (on) lastSpeechAt = SystemClock.elapsedRealtime()
-                        })
-                    }
-                    Text(
-                        when {
-                            phase == Phase.Failed -> message
-                            text.isNotEmpty() -> text
-                            phase == Phase.Listening -> stringResource(R.string.dlg_tap_when_done)
-                            else -> ""
-                        },
-                        style = if (phase == Phase.Failed || text.isEmpty()) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-                        color = if (phase == Phase.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.action_cancel)) }
-                        when (phase) {
-                            Phase.Failed -> Button(onClick = { listen() }) { Text(stringResource(R.string.action_retry)) }
-                            Phase.Listening -> Button(onClick = { recognizer.stopListening() }) { Text(stringResource(R.string.action_done)) }
-                            else -> Spacer(Modifier.size(1.dp))
-                        }
-                    }
                 }
             }
         }

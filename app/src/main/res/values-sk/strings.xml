@@ -120,10 +120,8 @@
     <string name="err_failed_code">Prepis zlyhal (chyba %1$d).</string>
     <string name="err_failed">Prepis zlyhal.</string>
     <string name="dlg_preparing">Pripravujem…</string>
-    <string name="dlg_speak">Hovorte</string>
+    <string name="dlg_failed">%1$s Ťuknutím skúsite znova.</string>
     <string name="dlg_transcribing">Prepisujem…</string>
-    <string name="dlg_dictation">Diktovanie</string>
-    <string name="dlg_tap_when_done">Ťuknite na mikrofón, keď dohovoríte.</string>
     <string name="inst_looking">Hľadám model…</string>
     <string name="inst_unknown">V priečinku %1$s nie je známy model (chýba model.json)</string>
     <string name="inst_done">%1$s nainštalovaný</string>
